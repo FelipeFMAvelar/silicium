@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
-"""Build the single installable jar: the silicium renderer jar (natives inside) with the fps counter nested through
-Fabric's jar-in-jar.
+"""Build the installable jar from the Metal mod jar, with the stale Sodium preload entries filtered out.
 
-  tools/bundle.py --metal METAL.jar --fps FPS.jar --out OUT.jar
+  tools/package.py --metal METAL.jar --out OUT.jar
 
-The outer silicium-metal jar gains META-INF/jars/<fps jar>, a "jars" list in fabric.mod.json, and
-META-INF/licenses/silicium-fps/ with the nested jar's own licence files. Sodium is never bundled: it's a separate
-download.
+The preload list came from a stack with Sodium, but fabric.mod.json declares "breaks: sodium", so those entries can
+never resolve. Nothing is bundled: Sodium and the FPS counter are not part of this mod.
 """
-import argparse, gzip, io, json, os, re, zipfile
+import argparse, gzip, io, os, zipfile
 
-LICENCE_NAME = re.compile(r'^(META-INF/)?(LICEN[CS]E|COPYING|NOTICE)[^/]*$', re.I)
 PRELOAD = 'silicium/metal/preload.txt.gz'
-# The list came from a stack with Sodium; fabric.mod.json declares "breaks: sodium", so its classes can never load.
 DROPPED_PREFIXES = ('net.caffeinemc.',)
 
 
@@ -29,43 +25,19 @@ def filtered_preload(data):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--metal', required=True)
-    p.add_argument('--fps', required=True)
     p.add_argument('--out', required=True)
     a = p.parse_args()
 
-    nested = [('silicium-fps', os.path.basename(a.fps), open(a.fps, 'rb').read())]  # (slug, file name, bytes)
-    licences = {}  # archive path -> bytes
-    listing = []
-    for slug, name, data in nested:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            meta = json.loads(z.read('fabric.mod.json').decode('utf-8'), strict=False)
-            for n in z.namelist():
-                if LICENCE_NAME.match(n):
-                    licences[f'META-INF/licenses/{slug}/{os.path.basename(n)}'] = z.read(n)
-        listing.append(f"{meta['id']} {meta['version']} ({meta.get('license', 'no licence field')})")
-
     with zipfile.ZipFile(a.metal) as src:
-        meta = json.loads(src.read('fabric.mod.json').decode('utf-8'))
-        meta['jars'] = [{'file': f'META-INF/jars/{name}'} for _, name, _ in nested]
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
         with zipfile.ZipFile(a.out + '.part', 'w', zipfile.ZIP_DEFLATED) as out:
             for info in src.infolist():
-                if info.filename == 'fabric.mod.json':
-                    continue
                 data = src.read(info.filename)
                 if info.filename == PRELOAD:
                     data = filtered_preload(data)
                 out.writestr(info, data)
-            out.writestr('fabric.mod.json', json.dumps(meta, indent='\t') + '\n')
-            for _, name, data in nested:
-                # stored: Fabric opens nested jars in memory, no need to inflate them twice
-                out.writestr(zipfile.ZipInfo(f'META-INF/jars/{name}', (1980, 2, 1, 0, 0, 0)), data, compress_type=zipfile.ZIP_STORED)
-            for path, data in sorted(licences.items()):
-                out.writestr(zipfile.ZipInfo(path, (1980, 2, 1, 0, 0, 0)), data, compress_type=zipfile.ZIP_DEFLATED)
     os.replace(a.out + '.part', a.out)
     print(a.out)
-    for l in listing:
-        print('  nested:', l)
 
 
 if __name__ == '__main__':
