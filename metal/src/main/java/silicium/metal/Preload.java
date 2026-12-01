@@ -31,6 +31,7 @@ public final class Preload implements PreLaunchEntrypoint {
 	@Override
 	public void onPreLaunch() {
 		PlatformCheck.run();
+		GameMode.init();
 		if (!ENABLED) return;
 		List<String> names = new ArrayList<>();
 		try (InputStream in = Preload.class.getResourceAsStream("/silicium/metal/preload.txt.gz")) {

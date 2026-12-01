@@ -29,6 +29,7 @@ public final class Defaults {
 		"silicium.cpu.model=true",
 		"silicium.cpu.texelCache=true",
 		"silicium.edgeCap=true",
+		"silicium.gamemode=true",
 		"silicium.lod.fade=instant",
 		"silicium.lod.meshShader=true",
 		"silicium.lod.nativeNoise=neon",

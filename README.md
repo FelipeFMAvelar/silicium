@@ -20,6 +20,7 @@ Minecraft Java Edition was built for OpenGL, an old graphics API that Apple no l
 - **Lighting and chunks.** Saving chunks, updating light and copying light data normally create a lot of unnecessary work and large temporary allocations. silicium skips writes when nothing really changed and shares light data instead of copying it.
 - **Animated textures.** The vanilla code re-renders and copies texture animations many times per tick. silicium does it in one pass.
 - **Startup.** Classes and other data are prepared ahead of time on background threads while the game is loading.
+- **Game Mode.** macOS Game Mode is forced on while the game is running and returned to automatic when the game exits or its window is minimized. This is a system-wide policy; `-Dsilicium.gamemode=false` turns it off. No Xcode installation is needed: the mod bundles Apple's signed `gamepolicyctl` helper, which is the only client `gamepolicyd` accepts.
 - **Far terrain** (optional). A second, much cheaper representation of distant land with smooth transitions into the real world. It is off by default and can be enabled with `-Dsilicium.lod=true`.
 - **Recording** (optional). Records straight from the GPU to video with `-Dsilicium.rec=out.mp4`.
 

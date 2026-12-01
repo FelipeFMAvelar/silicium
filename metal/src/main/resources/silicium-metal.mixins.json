@@ -2,6 +2,6 @@
 	"required": true,
 	"package": "silicium.metal.mixin",
 	"compatibilityLevel": "JAVA_25",
-	"client": ["FramerateLimiterMixin", "PreferredGraphicsApiMixin", "GraphicsApiOptionMixin", "AnimFramesResidentMixin", "LightmapDoubleMixin", "AtlasDoubleMixin", "AtlasDoubleAtlasAccess", "AtlasDoubleTextureAccess", "AtlasDoubleSpriteAccess", "AtlasDoubleStateAccess"],
+	"client": ["FramerateLimiterMixin", "PreferredGraphicsApiMixin", "GraphicsApiOptionMixin", "AnimFramesResidentMixin", "LightmapDoubleMixin", "AtlasDoubleMixin", "AtlasDoubleAtlasAccess", "AtlasDoubleTextureAccess", "AtlasDoubleSpriteAccess", "AtlasDoubleStateAccess", "GameModeMixin"],
 	"injectors": { "defaultRequire": 1 }
 }
