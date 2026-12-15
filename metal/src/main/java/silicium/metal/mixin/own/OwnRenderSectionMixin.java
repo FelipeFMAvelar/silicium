@@ -50,6 +50,9 @@ abstract class OwnRenderSectionMixin {
 		CallbackInfoReturnable<Boolean> cir) {
 		OwnTerrain own = OwnTerrain.get();
 		if (own == null || !OwnTerrain.takes(layer) || key.getSectionDraw(layer) == null) return;
+		// (the layer's vertex buffer holds one face record a quad, then the baked quads its faces index: the true face
+		// count is the draw's, never the buffer's length / face size)
+		int faceCount = key.getSectionDraw(layer).indexCount() / 6;
 		if (layer == ChunkSectionLayer.TRANSLUCENT) {
 			if (indexBuffer == null) return;  // (vanilla always sorts translucent quads)
 			if (vertexBuffer == null) {
@@ -58,7 +61,7 @@ abstract class OwnRenderSectionMixin {
 				cir.setReturnValue(true);
 				return;
 			}
-			own.storeTranslucent(key, vertexBuffer, indexBuffer);
+			own.storeTranslucent(key, vertexBuffer, indexBuffer, faceCount);
 		} else {
 			if (vertexBuffer == null) return;
 			// -Dsilicium.own.mesh: our mesher's quads (the MeshData is a placeholder)
@@ -67,18 +70,18 @@ abstract class OwnRenderSectionMixin {
 				own.storeQuads(key, layer, quads.layers[layer == ChunkSectionLayer.SOLID ? 0 : 1]);
 				own.storeTieGroups(key, quads.groups());  // (-Dsilicium.own.mesh.tieGroups; the same array for both layers' calls)
 			} else {
-				own.store(key, layer, vertexBuffer);
+				own.store(key, layer, vertexBuffer, faceCount);
 			}
 		}
 		if (silicium.metal.own.OwnLife.ON) silicium.metal.own.OwnLife.delay();
 		this.this$0.lock();
 		try {
 			// OwnLife (-Dsilicium.own.int.lifeFix): a compile cancelled by a reset or a newer compile doesn't publish; its mesh is released
-			java.util.concurrent.atomic.AtomicBoolean cancelled = null;
+			boolean cancelled = false;
 			SectionMesh prev = null;
 			if (silicium.metal.own.OwnLife.ON) {
 				Object task = silicium.metal.own.OwnLife.task();
-				cancelled = task instanceof OwnIntSectionTaskAccess t ? t.silicium$cancelled() : null;
+				cancelled = task instanceof OwnIntSectionTaskAccess t && t.silicium$cancelled();
 				if (silicium.metal.own.OwnLife.preStore((SectionRenderDispatcher.RenderSection) (Object) this, key, layer, cancelled)) {
 					this.releaseSectionMesh(key);
 					cir.setReturnValue(true);

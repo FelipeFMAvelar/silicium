@@ -7,6 +7,7 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ import silicium.metal.mixin.AtlasDoubleTextureAccess;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.renderer.texture.TextureResources;
 import org.lwjgl.system.MemoryUtil;
 
 /**
@@ -52,6 +54,7 @@ public final class AtlasDouble {
 	private static final class State {
 		final GpuTexture[] tex = new GpuTexture[2];
 		final GpuTextureView[] view = new GpuTextureView[2];
+		GpuSampler sampler0;
 		final GpuTextureView[][] mips = new GpuTextureView[2][];
 		boolean[][] stale;
 		List<TextureAtlasSprite> sprites;
@@ -79,8 +82,10 @@ public final class AtlasDouble {
 		if (ALL ? a.silicium$adSprites().stream().noneMatch(TextureAtlasSprite::isAnimated) : !blocks(atlas)) return;
 		State s = new State();
 		GpuDevice device = RenderSystem.getDevice();
-		s.tex[0] = atlas.getTexture();
-		s.view[0] = ((AtlasDoubleTextureAccess) atlas).silicium$adTextureView();
+		TextureResources resources0 = atlas.getTexture();
+		s.tex[0] = resources0.texture();
+		s.view[0] = resources0.textureView();
+		s.sampler0 = resources0.sampler();
 		s.mips[0] = a.silicium$adMipViews();
 		s.maxMip = a.silicium$adMaxMip();
 		s.width = a.silicium$adWidth();
@@ -107,12 +112,11 @@ public final class AtlasDouble {
 			+ " animated sprites");
 	}
 
-	/** Before the atlas's releaseTextures: vanilla's own copy back in place (it closes that), ours closed here. */
+	/** Before the atlas's close: vanilla's own copy back in place (it closes that), ours closed here. */
 	public static void release(TextureAtlas atlas) {
 		State s = STATES.remove(atlas);
 		if (s == null) return;
-		((AtlasDoubleTextureAccess) atlas).silicium$adSetTexture(s.tex[0]);
-		((AtlasDoubleTextureAccess) atlas).silicium$adSetTextureView(s.view[0]);
+		((AtlasDoubleTextureAccess) atlas).silicium$adSetTexture(new TextureResources(s.tex[0], s.view[0], s.sampler0));
 		((AtlasDoubleAtlasAccess) atlas).silicium$adSetMipViews(s.mips[0]);
 		for (GpuTextureView v : s.mips[1]) v.close();
 		s.view[1].close();
@@ -160,8 +164,7 @@ public final class AtlasDouble {
 		int spare = 1 - s.cur;
 		List<SpriteContents.AnimationState> states = ((AtlasDoubleAtlasAccess) atlas).silicium$adStates();
 		for (int i = 0; i < s.forced.length; i++) if (s.forced[i]) ((AtlasDoubleStateAccess) (Object) states.get(i)).silicium$adSetDirty(false);
-		((AtlasDoubleTextureAccess) atlas).silicium$adSetTexture(s.tex[spare]);
-		((AtlasDoubleTextureAccess) atlas).silicium$adSetTextureView(s.view[spare]);
+		((AtlasDoubleTextureAccess) atlas).silicium$adSetTexture(new TextureResources(s.tex[spare], s.view[spare], s.sampler0));
 		boolean[] staleOld = s.stale[s.cur];
 		for (int i = 0; i < staleOld.length; i++) staleOld[i] |= s.drawn[i];
 		int old = s.cur;
@@ -198,8 +201,7 @@ public final class AtlasDouble {
 		if (s == null) return;
 		int spare = 1 - s.cur;
 		java.util.Arrays.fill(s.stale[spare], false);
-		((AtlasDoubleTextureAccess) atlas).silicium$adSetTexture(s.tex[spare]);
-		((AtlasDoubleTextureAccess) atlas).silicium$adSetTextureView(s.view[spare]);
+		((AtlasDoubleTextureAccess) atlas).silicium$adSetTexture(new TextureResources(s.tex[spare], s.view[spare], s.sampler0));
 		((AtlasDoubleAtlasAccess) atlas).silicium$adSetMipViews(s.mips[spare]);
 		boolean[] staleOld = s.stale[s.cur];
 		for (int i = 0; i < staleOld.length && i < drawn.length; i++) staleOld[i] |= drawn[i];
@@ -244,13 +246,20 @@ public final class AtlasDouble {
 			for (int k = 0; k < 2; k++) {
 				int which = k == 0 ? s.cur : old, slot = k;
 				GpuBuffer b = device.createBuffer(() -> "silicium atlas double verify", GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long) w * h * bpp);
-				encoder.copyTextureToBuffer(s.tex[which], b, 0, () -> {
+				encoder.copyTextureToBuffer(s.tex[which], b, 0, mip);
+				Runnable readback = () -> {
 					try (GpuBufferSlice.MappedView v = b.map(true, false)) {
 						got[slot] = MemoryUtil.memAlloc(v.data().remaining()).put(v.data()).flip();
 					}
 					b.close();
 					compare.run();
-				}, mip);
+				};
+				// 26.4 dropped the copy callback: the fence is the completion signal (verify only, off the frame path)
+				var fence = encoder.createFence();
+				encoder.submit();
+				fence.awaitCompletion(Long.MAX_VALUE);
+				readback.run();
+				fence.close();
 			}
 		}
 	}

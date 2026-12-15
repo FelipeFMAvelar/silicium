@@ -15,9 +15,6 @@ abstract class OwnMeshSectionCopyMixin implements OwnRegionAccess.Copy {
 	@Shadow
 	@Final
 	private @Nullable PalettedContainer<BlockState> section;
-	@Shadow
-	@Final
-	private boolean debug;
 
 	@Override
 	public @Nullable PalettedContainer<BlockState> silicium$section() {
@@ -26,6 +23,7 @@ abstract class OwnMeshSectionCopyMixin implements OwnRegionAccess.Copy {
 
 	@Override
 	public boolean silicium$debug() {
-		return this.debug;
+		// 26.4: SectionCopy has no debug flag any more (no debug copies to skip in prefill)
+		return false;
 	}
 }

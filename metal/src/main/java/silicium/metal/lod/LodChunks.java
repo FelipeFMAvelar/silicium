@@ -182,7 +182,7 @@ final class LodChunks {
 						a = chunk.getBlockState(pos.set(px, y + 2 + k, pz));
 					}
 				}
-				biome[i] = chunk.getNoiseBiome(QuartPos.fromBlock(px), QuartPos.fromBlock(y), QuartPos.fromBlock(pz));
+				biome[i] = chunk.getBiome(QuartPos.fromBlock(px), QuartPos.fromBlock(y), QuartPos.fromBlock(pz));
 			}
 		}
 		// the sections the runs can reach, copied (the walk runs on a worker)

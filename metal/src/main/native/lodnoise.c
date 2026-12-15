@@ -1,5 +1,5 @@
 // Far-terrain noise (opt-in -Dsilicium.lod.nativeNoise): the game's gradient (Perlin) noise as the far terrain's density
-// sampling evaluates it, natively, bit-exact with net.minecraft.world.level.levelgen.synth (26.3: PerlinNoise,
+// sampling evaluates it, natively, bit-exact with net.minecraft.world.level.levelgen.synth (26.4: PerlinNoise,
 // SmearedPerlinNoise, NoiseStack and the BlendedNoise lerp). Every float and double operation is the game's own, in its
 // order: IEEE round to nearest, no fused multiply-add (fp contract off below), no flush to zero (the calling JVM thread's
 // FPCR is used as it is). The volume kernels write the DensityVolume's order (y fastest, then x, then z).

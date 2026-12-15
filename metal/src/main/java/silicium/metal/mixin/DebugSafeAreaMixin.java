@@ -64,7 +64,7 @@ abstract class DebugSafeAreaMixin {
 		return Math.max(1, extractor.guiHeight() - Math.round((this.silicium$top + this.silicium$bottom) / (float) window.getGuiScale()));
 	}
 
-	@Inject(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/DebugScreenOverlay;extractLines(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Ljava/util/List;ZI)V", ordinal = 0))
+	@Inject(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lorg/joml/Matrix3x2fStack;pushMatrix()Lorg/joml/Matrix3x2fStack;"))
 	private void silicium$offsetDebugOverlay(GuiGraphicsExtractor extractor, CallbackInfo ci) {
 		Window window = Minecraft.getInstance().getWindow();
 		float units = extractor.pose().m00() * window.getGuiScale();

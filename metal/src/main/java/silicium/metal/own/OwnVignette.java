@@ -2,7 +2,7 @@ package silicium.metal.own;
 
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendOp;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import java.util.Map;
 import java.io.InputStream;
@@ -10,7 +10,7 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 
 /** Exact opt-in removal of a HUD vignette whose packed RGB is zero. No texture-dependent or rounded-positive-source skip. */
@@ -35,13 +35,13 @@ public final class OwnVignette {
 	/** The two vanilla shaders contain their uniform declarations inline: there are no unverified includes. */
 	public static void shadersApplied() {
 		if (!CHECK) return;
-		RenderPipeline candidate = RenderPipelines.VIGNETTE;
+		RenderPipeline candidate = GuiPipeline.VIGNETTE.pipeline();
 		boolean vanillaShaders = candidate.getShaderDefines().isEmpty() && candidate.getShaders().size() == 2
 			&& candidate.getShaders().values().stream().allMatch(SHADER::equals)
 			&& !candidate.getVertexFormatBindings().isEmpty() && candidate.getVertexFormatBinding(0) == DefaultVertexFormat.POSITION_TEX_COLOR
 			&& candidate.getVertexFormatBindings().stream().skip(1).allMatch(v -> v == null)
-			&& matches("position_tex_color.vsh", "98df7a3e71c56e710e3957015c22501524f9cf6a8ce92bbca5f46b901e25ff6d")
-			&& matches("position_tex_color.fsh", "598daa2518ddc018438107cd7e2eb0375b4c083f5c00152662b03c5e0ac8b7ff");
+			&& matches("position_tex_color.vsh", "e41058a6f020e3dceebea807421d7085ca13e56b07c7d80d66e7f0e41a7ba486")
+			&& matches("position_tex_color.fsh", "8b45700fde8fccd1d93e094c71e229201114097ab71eada9e786efbe88da9fa4");
 		verifiedPipeline = vanillaShaders ? candidate : null;
 		System.out.println("silicium-own vignetteNoop: vanilla shader guard " + vanillaShaders);
 	}

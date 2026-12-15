@@ -1620,9 +1620,15 @@ void mc_r_bytes(Enc *enc, int index, const void *bytes, int length) {
 }
 
 void mc_r_texture(Enc *enc, int index, id<MTLTexture> texture, id<MTLSamplerState> sampler) {
+	// Diagnostic guard (26.4 port): a bad handle faults inside objc_retain with no Java trace.
+	// Validate first; log and skip so the run continues and names the offending slot.
+	if (!enc || !enc->render) { fprintf(stderr, "[silicium-metal] mc_r_texture: no open encoder (index %d)\n", index); return; }
+	if (!texture) { fprintf(stderr, "[silicium-metal] mc_r_texture: NULL texture at index %d\n", index); return; }
+	if ((uintptr_t) texture < 0x1000) { fprintf(stderr, "[silicium-metal] mc_r_texture: bogus texture %p at index %d\n", (void *) texture, index); return; }
 	[enc->render setVertexTexture:texture atIndex:index];
 	[enc->render setFragmentTexture:texture atIndex:index];
 	if (sampler) {
+		if ((uintptr_t) sampler < 0x1000) { fprintf(stderr, "[silicium-metal] mc_r_texture: bogus sampler %p at index %d\n", (void *) sampler, index); return; }
 		[enc->render setVertexSamplerState:sampler atIndex:index];
 		[enc->render setFragmentSamplerState:sampler atIndex:index];
 	}
@@ -1630,6 +1636,10 @@ void mc_r_texture(Enc *enc, int index, id<MTLTexture> texture, id<MTLSamplerStat
 
 void mc_r_scissor(Enc *enc, int x, int y, int w, int h) {
 	[enc->render setScissorRect:(MTLScissorRect) {x, y, w, h}];
+}
+
+void mc_r_viewport(Enc *enc, int x, int y, int w, int h) {
+	[enc->render setViewport:(MTLViewport) {x, y, w, h, 0, 1}];
 }
 
 // A buffer the vertex stage reaches through a GPU address stored in another buffer (bindless) must be made resident.

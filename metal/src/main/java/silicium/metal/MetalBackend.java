@@ -29,7 +29,7 @@ public final class MetalBackend implements GpuBackend {
 	}
 
 	@Override
-	public GpuDevice createDevice(GpuDebugOptions debugOptions) throws BackendCreationException {
-		return new FrontendGpuDevice(new MetalDevice());
+	public GpuDevice createDevice(String name, int i, GpuDebugOptions debugOptions) throws BackendCreationException {
+		return new FrontendGpuDevice(new MetalDevice(), debugOptions);
 	}
 }

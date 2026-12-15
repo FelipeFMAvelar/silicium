@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(NoiseBasedChunkGenerator.class)
 abstract class GenWorldgenQosMixin {
-	@Inject(method = "doFill", at = @At("HEAD"))
+	@Inject(method = "buildTerrain", at = @At("HEAD"))
 	private void silicium$qos(CallbackInfo ci) {
 		LodGenQos.once(LodGenQos.WORLDGEN, "chunk generation");
 	}

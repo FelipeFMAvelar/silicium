@@ -199,32 +199,32 @@ final class OwnBlockRenderer {
 	@Nullable OwnQuads qrecSink;
 
 	private void putQuadWithTint(BlockQuadOutput output, float x, float y, float z, OwnRegion level, BlockState state, BlockPos pos, BakedQuad quad) {
-		// native shading: OwnIntAoMixin's split, restated (the AO grey out before the tint, back as the corners' alpha after)
+		// native shading: OwnIntAoMixin's split, restated (the AO brightness out before the tint, back afterwards)
 		if (OwnQrStat.ON) {
-			// (measurement: were the corners grey before the tint, so the colour is exactly grey x tint?)
+			// (measurement: all four brightnesses at 255 and the tint colour white, so the result is exactly brightness x tint?)
 			boolean grey = true;
 			for (int v = 0; v < 4; v++) {
-				int c = this.quadInstance.getColor(v);
-				grey &= (c >>> 24) == 255 && (c >> 16 & 255) == (c >> 8 & 255) && (c >> 8 & 255) == (c & 255);
+				int c = this.quadInstance.getColor();
+				grey &= (c >>> 24) == 255 && (c >> 16 & 255) == (c >> 8 & 255) && (c >> 8 & 255) == (c & 255) && this.quadInstance.getBrightness(v) == 255;
 			}
 			OwnQrStat.GREY.get()[0] = grey ? 1 : 0;
 		}
 		boolean split = OwnMaterials.ON && OwnMaterials.compiling();
 		if (split) {
 			for (int v = 0; v < 4; v++) {
-				this.aoSplit[v] = this.quadInstance.getColor(v) >>> 8 & 0xFF;
-				this.quadInstance.setColor(v, -1);
+				this.aoSplit[v] = this.quadInstance.getBrightness(v) & 0xFF;
+				this.quadInstance.setBrightness(v, (short) 255);
 			}
 		}
 		int tintIndex = quad.materialInfo().tintIndex();
+		int tint = tintIndex == -1 ? -1 : this.getTintColor(level, state, pos, tintIndex);
 		if (OwnQrec.ON && this.qrecSink != null) {
-			// (OwnQrec: the corners before the tint, and the tint, so the record can hold grey x tint; checked against the result)
-			int tint = tintIndex != -1 ? this.getTintColor(level, state, pos, tintIndex) : -1;
+			// (OwnQrec: the brightnesses before the tint, and the tint, so the record can hold grey x tint; checked against the result)
 			QuadInstance qi = this.quadInstance;
-			this.qrecSink.hint(qi.getColor(0), qi.getColor(1), qi.getColor(2), qi.getColor(3), tint);
-			if (tintIndex != -1) qi.multiplyColor(tint);
-		} else if (tintIndex != -1) this.quadInstance.multiplyColor(this.getTintColor(level, state, pos, tintIndex));
-		if (split) for (int v = 0; v < 4; v++) this.quadInstance.setColor(v, this.quadInstance.getColor(v) & 0x00FFFFFF | this.aoSplit[v] << 24);
+			this.qrecSink.hint(qi.getBrightness(0), qi.getBrightness(1), qi.getBrightness(2), qi.getBrightness(3), tint);
+		}
+		this.quadInstance.setColor(tint);
+		if (split) for (int v = 0; v < 4; v++) this.quadInstance.setBrightness(v, (short) this.aoSplit[v]);
 		output.put(x, y, z, quad, this.quadInstance);
 	}
 
@@ -267,7 +267,7 @@ final class OwnBlockRenderer {
 		} else {
 			out.setLightCoords(lightCoords);
 		}
-		out.setColor(ARGB.gray(directionalBrightness(level.cardinalLighting(), quad, quad.direction())));
+		out.setBrightness((short) ARGB.as8BitChannel(directionalBrightness(level.cardinalLighting(), quad, quad.direction())));
 	}
 
 	private static float directionalBrightness(CardinalLighting cardinalLighting, BakedQuad quad, Direction actualDirection) {
@@ -415,7 +415,7 @@ final class OwnBlockRenderer {
 			for (int v = 0; v < 4; v++) {
 				int[] wv = w[v];
 				float w01 = s[wv[0]] * s[wv[1]], w23 = s[wv[2]] * s[wv[3]], w45 = s[wv[4]] * s[wv[5]], w67 = s[wv[6]] * s[wv[7]];
-				out.setColor(remap[v], ARGB.gray(Math.clamp(tempShade1 * w01 + tempShade2 * w23 + tempShade3 * w45 + tempShade4 * w67, 0.0F, 1.0F)));
+				out.setBrightness(remap[v], (short) ARGB.as8BitChannel(Math.clamp(tempShade1 * w01 + tempShade2 * w23 + tempShade3 * w45 + tempShade4 * w67, 0.0F, 1.0F)));
 				out.setLightCoords(remap[v], LightCoordsUtil.smoothWeightedBlend(tc1, tc2, tc3, tc4, w01, w23, w45, w67));
 			}
 		} else {
@@ -427,12 +427,12 @@ final class OwnBlockRenderer {
 			out.setLightCoords(remap[1], LightCoordsUtil.smoothBlend(light2, light0, lightCorner02, lightCenter));
 			out.setLightCoords(remap[2], LightCoordsUtil.smoothBlend(light2, light1, lightCorner12, lightCenter));
 			out.setLightCoords(remap[3], LightCoordsUtil.smoothBlend(light3, light1, lightCorner13, lightCenter));
-			out.setColor(remap[0], ARGB.gray(lightLevel1));
-			out.setColor(remap[1], ARGB.gray(lightLevel2));
-			out.setColor(remap[2], ARGB.gray(lightLevel3));
-			out.setColor(remap[3], ARGB.gray(lightLevel4));
+			out.setBrightness(remap[0], (short) ARGB.as8BitChannel(lightLevel1));
+			out.setBrightness(remap[1], (short) ARGB.as8BitChannel(lightLevel2));
+			out.setBrightness(remap[2], (short) ARGB.as8BitChannel(lightLevel3));
+			out.setBrightness(remap[3], (short) ARGB.as8BitChannel(lightLevel4));
 		}
-		out.scaleColor(directionalBrightness(level.cardinalLighting(), quad, direction));
+		out.scaleBrightness(directionalBrightness(level.cardinalLighting(), quad, direction));
 	}
 
 	private void prepareQuadAmbientOcclusionCached(OwnRegion level, BlockState state, BlockPos centerPosition, int px, int py, int pz, BakedQuad quad) {
@@ -520,7 +520,7 @@ final class OwnBlockRenderer {
 			for (int v = 0; v < 4; v++) {
 				int[] wv = w[v];
 				float w01 = s[wv[0]] * s[wv[1]], w23 = s[wv[2]] * s[wv[3]], w45 = s[wv[4]] * s[wv[5]], w67 = s[wv[6]] * s[wv[7]];
-				out.setColor(remap[v], ARGB.gray(Math.clamp(tempShade1 * w01 + tempShade2 * w23 + tempShade3 * w45 + tempShade4 * w67, 0.0F, 1.0F)));
+				out.setBrightness(remap[v], (short) ARGB.as8BitChannel(Math.clamp(tempShade1 * w01 + tempShade2 * w23 + tempShade3 * w45 + tempShade4 * w67, 0.0F, 1.0F)));
 				out.setLightCoords(remap[v], LightCoordsUtil.smoothWeightedBlend(tc1, tc2, tc3, tc4, w01, w23, w45, w67));
 			}
 		} else {
@@ -532,12 +532,12 @@ final class OwnBlockRenderer {
 			out.setLightCoords(remap[1], LightCoordsUtil.smoothBlend(light2, light0, lightCorner02, lightCenter));
 			out.setLightCoords(remap[2], LightCoordsUtil.smoothBlend(light2, light1, lightCorner12, lightCenter));
 			out.setLightCoords(remap[3], LightCoordsUtil.smoothBlend(light3, light1, lightCorner13, lightCenter));
-			out.setColor(remap[0], ARGB.gray(lightLevel1));
-			out.setColor(remap[1], ARGB.gray(lightLevel2));
-			out.setColor(remap[2], ARGB.gray(lightLevel3));
-			out.setColor(remap[3], ARGB.gray(lightLevel4));
+			out.setBrightness(remap[0], (short) ARGB.as8BitChannel(lightLevel1));
+			out.setBrightness(remap[1], (short) ARGB.as8BitChannel(lightLevel2));
+			out.setBrightness(remap[2], (short) ARGB.as8BitChannel(lightLevel3));
+			out.setBrightness(remap[3], (short) ARGB.as8BitChannel(lightLevel4));
 		}
-		out.scaleColor(directionalBrightness(level.cardinalLighting(), quad, direction));
+		out.scaleBrightness(directionalBrightness(level.cardinalLighting(), quad, direction));
 	}
 
 	private static int aoL(OwnRegion level, int x, int y, int z) {

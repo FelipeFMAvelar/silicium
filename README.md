@@ -43,8 +43,8 @@ During development these changes produced, for example, a 17% average fps and 63
 
 - An Apple Silicon Mac (M1 or newer) on macOS 26 or later
 - Java 25 (the official launcher and Prism download it automatically)
-- Minecraft: Java Edition 26.3
-- Fabric Loader 0.19.5 or newer
+- Minecraft: Java Edition 26.4
+- Fabric Loader 0.20.1 or newer
 - No Sodium: silicium refuses to start alongside it, so remove Sodium from your mods folder
 
 Fabric API is not required. Mods that need Sodium (such as Iris) cannot be used with this build. Distant Horizons works: with its Metal renderer it runs next to silicium's terrain, and if you set Distant Horizons to OpenGL, silicium turns its own renderer off while the other optimizations stay on.
@@ -53,7 +53,7 @@ Improved Transparency (the game's OIT mode) is turned off while silicium's own r
 
 ## Install
 
-1. Install Fabric for Minecraft 26.3: <https://fabricmc.net/use/installer/> (in Prism: new instance, version 26.3, loader Fabric).
+1. Install Fabric for Minecraft 26.4: <https://fabricmc.net/use/installer/> (in Prism: new instance, version 26.4, loader Fabric).
 2. Put the silicium jar in your mods folder:
    - Official launcher: `~/Library/Application Support/minecraft/mods` (in Finder: Go > Go to Folder, paste the path; create the folder if needed)
    - Prism: Edit the instance > Mods > Add file

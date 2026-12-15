@@ -14,6 +14,7 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
 import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
 import com.mojang.renderpearl.backend.api.GpuDeviceBackend;
@@ -62,7 +63,7 @@ final class MetalDevice implements GpuDeviceBackend {
 				MemoryUtil.memUTF8(name), "Apple", (Native.supportsMetal4(this.ctx) ? "Metal 4 (silicium)" : "Metal 3 (silicium)"), true, "Metal", 1.0F,
 				new DeviceLimits(16, 256, 16384, Native.maxBufferLength(this.ctx), Integer.MAX_VALUE, 8, Integer.MAX_VALUE),
 				// Every multi-draw form is a native loop of Metal draws, so all of them are "supported".
-				new DeviceFeatures(true, true, true, true, true, true, true, true),
+				new DeviceFeatures(false, false, false, true, true, true, true, true, false),
 				Set.of(),
 				new HintsAndWorkarounds(false, false, true, false),
 				DeviceType.INTEGRATED);
@@ -89,7 +90,7 @@ final class MetalDevice implements GpuDeviceBackend {
 	}
 
 	@Override
-	public GpuSurfaceBackend createSurface(long windowHandle, BooleanSupplier isIconified) {
+	public GpuSurfaceBackend createSurface(long windowHandle, BooleanSupplier isIconified, boolean dxgi) {
 		return new MetalSurface(this.ctx, this.encoder, windowHandle);
 	}
 
@@ -185,7 +186,7 @@ final class MetalDevice implements GpuDeviceBackend {
 	}
 
 	@Override
-	public BackendRenderPipeline.Pending compilePipeline(BackendRenderPipeline.CreateInfo info) {
+	public BackendRenderPipeline.Pending compilePipeline(CompiledRenderPipeline.CreateInfo info) {
 		// Called on a worker thread by the frontend; Metal pipeline creation is thread-safe, so compile right here.
 		MetalPipeline pipeline = MetalPipeline.compile(this.encoder, info);
 		return () -> pipeline;

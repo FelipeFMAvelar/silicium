@@ -28,8 +28,11 @@ abstract class PalettedContainerFactoryMixin {
 			f.defaultBlockState(),
 			FastPalette.wrap(f.blockStatesContainerCodec(), ChunkOpt.PARSE_FAST ? tag -> FastPalette.blockStates(tag, f.blockStatesStrategy()) : tag -> null,
 				ChunkOpt.SERIALIZE ? c -> FastPalette.encodeBlockStates(c, f.blockStatesStrategy()) : null, "blocks"),
-			f.biomeStrategy(),
 			f.defaultBiome(),
+			f.noiseBiomeStrategy(),
+			FastPalette.wrap(f.noiseBiomeContainerCodec(), ChunkOpt.PARSE_FAST ? tag -> FastPalette.biomes(tag, f.noiseBiomeStrategy(), biomes) : tag -> null,
+				ChunkOpt.SERIALIZE ? c -> FastPalette.encodeBiomes(c, f.noiseBiomeStrategy()) : null, "noise biomes"),
+			f.biomeStrategy(),
 			FastPalette.wrap(f.biomeContainerCodec(), ChunkOpt.PARSE_FAST ? tag -> FastPalette.biomes(tag, f.biomeStrategy(), biomes) : tag -> null,
 				ChunkOpt.SERIALIZE ? c -> FastPalette.encodeBiomes(c, f.biomeStrategy()) : null, "biomes")));
 	}

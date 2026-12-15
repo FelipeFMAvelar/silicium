@@ -563,15 +563,16 @@ public final class Lod {
 	/** The block atlas's Metal texture (0 when the game has none yet); its mip count is noted for the composite. */
 	private long atlasHandle() {
 		try {
-			var atlas = Minecraft.getInstance().getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
-			var tex = atlas.getTexture();
+			var handle = Minecraft.getInstance().getTextureManager().getTexture(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
+			var tex = handle instanceof net.minecraft.client.renderer.texture.TextureResources r ? r.texture() : null;
+			if (tex == null) throw new IllegalStateException("block atlas handle is not TextureResources: " + handle);
 			this.atlasMips = Math.max(0, tex.getMipLevels() - 1);
-			long handle = MetalBridge.textureHandle(tex);
+			long texHandle = MetalBridge.textureHandle(tex);
 			if (!this.atlasLogged) {
 				this.atlasLogged = true;
-				System.out.println("silicium-lod: block atlas " + tex.getWidth(0) + "x" + tex.getHeight(0) + ", " + tex.getMipLevels() + " mips, handle " + Long.toHexString(handle));
+				System.out.println("silicium-lod: block atlas " + tex.getWidth(0) + "x" + tex.getHeight(0) + ", " + tex.getMipLevels() + " mips, handle " + Long.toHexString(texHandle));
 			}
-			return handle;
+			return texHandle;
 		} catch (RuntimeException e) {
 			if (this.atlasMips != -2) System.out.println("silicium-lod: no block atlas for the near textures: " + e);
 			this.atlasMips = -2;

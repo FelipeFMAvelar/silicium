@@ -1,6 +1,7 @@
 refs/
 build/
 .gradle/
+.gradle-user-home/
 run/
 out/
 *.class

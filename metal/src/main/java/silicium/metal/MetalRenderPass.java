@@ -6,6 +6,8 @@ import com.mojang.renderpearl.api.commands.GpuQueryPool;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
 import com.mojang.renderpearl.backend.api.RenderPassBackend;
 import com.mojang.renderpearl.util.TextureViewAndSampler;
@@ -26,7 +28,7 @@ import org.lwjgl.system.MemoryUtil;
  * every uniform on each pipeline switch, but Metal's argument slots survive pipeline changes, so most of that is a no-op.
  */
 final class MetalRenderPass implements RenderPassBackend {
-	private static final int MAX_UNIFORMS = MetalConst.PUSH_CONSTANTS_INDEX;
+	private static final int MAX_UNIFORMS = 64;  // SPIR-V bindings in 26.4; push constants keep slot 26 via their own path
 
 	private final MetalEncoder encoder;
 	private final long enc;
@@ -66,6 +68,10 @@ final class MetalRenderPass implements RenderPassBackend {
 	}
 
 	@Override
+	public void nextSubpass() {
+	}
+
+	@Override
 	public void pushDebugGroup(Supplier<String> label) {
 	}
 
@@ -79,16 +85,16 @@ final class MetalRenderPass implements RenderPassBackend {
 		if (this.delegate != null) {
 			this.pipeline = p;
 			this.slots = this.delegate.setPipeline(this.enc, p, p.uniforms);
-			Arrays.fill(this.pending, 0, p.uniforms.size(), null);
+			Arrays.fill(this.pending, 0, MAX_UNIFORMS, null);
 			Arrays.fill(this.bound, null);
-			this.dirtyUpTo = p.uniforms.size();
+			this.dirtyUpTo = MAX_UNIFORMS;
 			return;
 		}
 		if (MetalEncoder.TRACING && this.encoder.tracing()) this.encoder.trace("  pipeline", p.name, "after draws:", this.draws, "triangles:", this.indices / 3);
 		this.pipeline = p;
 		Native.pipeline(this.enc, this.hasDepth ? p.withDepth : p.withoutDepth(), this.hasDepth ? p.depthState : p.depthStateWithoutDepth(), p.cull ? 1 : 0, p.wireframe ? 1 : 0, p.depthBiasConstant, p.depthBiasSlope, p.primitive);
-		Arrays.fill(this.pending, 0, p.uniforms.size(), null);
-		this.dirtyUpTo = p.uniforms.size();
+		Arrays.fill(this.pending, 0, MAX_UNIFORMS, null);
+		this.dirtyUpTo = MAX_UNIFORMS;
 	}
 
 	/**
@@ -145,6 +151,11 @@ final class MetalRenderPass implements RenderPassBackend {
 	}
 
 	@Override
+	public void setViewport(int x, int y, int width, int height) {
+		Native.viewport(this.enc, x, y, width, height);
+	}
+
+	@Override
 	public void pushConstants(ByteBuffer value) {
 		Native.bytes(this.enc, MetalConst.PUSH_CONSTANTS_INDEX, MemoryUtil.memAddress(value), value.remaining());
 	}
@@ -189,33 +200,82 @@ final class MetalRenderPass implements RenderPassBackend {
 				}
 			}
 		}
-		List<BindGroupLayout.UniformDescription> uniforms = Objects.requireNonNull(this.pipeline).uniforms;
-		for (int i = 0; i < this.dirtyUpTo && i < uniforms.size(); i++) {
-			Object value = this.pending[i];
-			if (value == null) throw new IllegalStateException("Missing uniform " + uniforms.get(i).name());
-			if (value.equals(this.bound[i])) continue;
-			this.bound[i] = value;
-			this.bindUniform(uniforms.get(i), i, value);
+		// 26.4: the frontend indexes backend uniforms by SPIR-V binding, not by list position
+		// (FrontendGpuDevice's uniformIndices maps name -> binding). pending[ binding ] holds the value.
+		List<com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline.CreateInfo.Uniform> uniforms = Objects.requireNonNull(this.pipeline).uniforms;
+		for (var uniform : uniforms) {
+			int binding = uniform.binding();
+			if (binding < 0 || binding >= MAX_UNIFORMS) continue;
+			Object value = this.pending[binding];
+			if (value == null) throw new IllegalStateException("Missing uniform " + uniform.name());
+			if (value.equals(this.bound[binding])) continue;
+			this.bound[binding] = value;
+			this.bindUniform(uniform, binding, value);
 		}
 		this.dirtyUpTo = 0;
 	}
 
-	private void bindUniform(BindGroupLayout.UniformDescription uniform, int index, Object value) {
-		int i = index;
+	private void warnMismatch(com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline.CreateInfo.Uniform uniform, Object value) {
+		// Never hand native a handle of the wrong kind: that faults inside Metal (objc_retain on garbage).
+		String detail = value == null ? "null" : value.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(value));
+		if (value instanceof TextureViewAndSampler ts) {
+			detail += " view=" + (ts.view() == null ? "null" : ts.view().getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(ts.view()))
+				+ " closed=" + ts.view().isClosed() + " texClosed=" + (ts.view().texture() == null ? "null" : ts.view().texture().isClosed())
+				+ " isMetalView=" + (ts.view() instanceof MetalTexture.View))
+				+ " sampler=" + (ts.sampler() == null ? "null" : ts.sampler().getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(ts.sampler())));
+		} else if (value instanceof GpuTextureView v) {
+			detail += " closed=" + v.isClosed() + " texClosed=" + (v.texture() == null ? "null" : v.texture().isClosed())
+				+ " isMetalView=" + (v instanceof MetalTexture.View)
+				+ (v instanceof MetalTexture.View mv ? " handle=0x" + Long.toHexString(mv.handle) : "");
+		} else if (value instanceof com.mojang.renderpearl.api.buffers.GpuBufferSlice s) {
+			detail += " buffer=" + s.buffer().getClass().getName() + " closed=" + s.buffer().isClosed();
+		}
+		System.out.println("silicium-metal: uniform type/value mismatch for " + uniform.name() + " (" + uniform.type()
+			+ ", binding " + uniform.binding() + ", inputAttachment " + uniform.inputAttachmentIndex() + "): " + detail);
+	}
+
+	private void bindUniform(com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline.CreateInfo.Uniform uniform, int binding, Object value) {
+		int i = binding;
 		if (this.delegate != null) {
-			if (this.slots == null || index >= this.slots.length || this.slots[index] < 0) return;
-			i = this.slots[index];
+			// PassDelegate slots are per list entry; find this uniform's entry.
+			int at = -1;
+			var all = this.pipeline.uniforms;
+			for (int k = 0; k < all.size(); k++) if (all.get(k) == uniform) { at = k; break; }
+			if (this.slots == null || at < 0 || at >= this.slots.length || this.slots[at] < 0) return;
+			i = this.slots[at];
 		}
 		switch (uniform.type()) {
 			case UNIFORM_BUFFER -> {
-				GpuBufferSlice slice = (GpuBufferSlice) value;
-				Native.buffer(this.enc, i, this.encoder.use(slice.buffer()).handle, slice.offset());
+				if (!(value instanceof GpuBufferSlice slice)) { warnMismatch(uniform, value); return; }
+				MetalBuffer buf = this.encoder.use(slice.buffer());
+				if (buf == null || buf.handle == 0) { warnMismatch(uniform, value); return; }
+				Native.buffer(this.enc, i, buf.handle, slice.offset());
 			}
 			case COMBINED_IMAGE_SAMPLER -> {
-				TextureViewAndSampler ts = (TextureViewAndSampler) value;
-				Native.texture(this.enc, i, ((MetalTexture.View) ts.view()).handle, ((MetalSampler) ts.sampler()).handle());
-				if (this.encoder.encLogOn()) this.encoder.encBind(((MetalTexture.View) ts.view()).metalTexture());
+				if (!(value instanceof TextureViewAndSampler ts)) { warnMismatch(uniform, value); return; }
+				if (!(ts.view() instanceof MetalTexture.View view) || !(ts.sampler() instanceof MetalSampler sampler)) { warnMismatch(uniform, value); return; }
+				if (view.handle == 0 || sampler.handle() == 0 || view.isClosed()) { warnMismatch(uniform, value); return; }
+				Native.texture(this.enc, i, view.handle, sampler.handle());
+				if (this.encoder.encLogOn()) this.encoder.encBind(view.metalTexture());
 				if (this.delegate != null) this.delegate.texture(this.enc, i, ts.view());
+			}
+			case INPUT_ATTACHMENT -> {
+				// 26.4: bare view, no sampler; the sampler is null in TextureViewAndSampler terms.
+				GpuTextureView view = null;
+				GpuSampler sampler = null;
+				if (value instanceof GpuTextureView v) {
+					view = v;
+				} else if (value instanceof TextureViewAndSampler ts) {
+					view = ts.view();
+					sampler = ts.sampler();
+				} else {
+					warnMismatch(uniform, value);
+					return;
+				}
+				if (!(view instanceof MetalTexture.View mv) || mv.handle == 0 || mv.isClosed()) { warnMismatch(uniform, value); return; }
+				Native.texture(this.enc, i, mv.handle, sampler instanceof MetalSampler ms ? ms.handle() : 0);
+				if (this.encoder.encLogOn()) this.encoder.encBind(mv.metalTexture());
+				if (this.delegate != null) this.delegate.texture(this.enc, i, view);
 			}
 			case TEXEL_BUFFER -> {
 				GpuBufferSlice slice = (GpuBufferSlice) value;

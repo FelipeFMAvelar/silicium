@@ -17,8 +17,8 @@ abstract class OwnVignetteShaderMixin {
 		OwnVignette.invalidateShaders();
 	}
 
-	@Inject(method = "apply", at = @At("TAIL"))
-	private void silicium$vignetteApplied(CallbackInfo ci) {
+	@Inject(method = "reload", at = @At("TAIL"))
+	private void silicium$vignetteApplied(CallbackInfoReturnable<CompletableFuture<Void>> ci) {
 		OwnVignette.shadersApplied();
 	}
 }

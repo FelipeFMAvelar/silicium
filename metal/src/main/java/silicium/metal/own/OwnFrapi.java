@@ -1,5 +1,8 @@
 package silicium.metal.own;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.QuadInstance;
+import com.mojang.blaze3d.vertex.SectionBufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.function.Supplier;
 import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
@@ -30,15 +33,16 @@ final class OwnFrapi implements OwnApi.Mesher {
 	private final QuadEmitter emitter = Renderer.get().quadEmitter(this::emitted);
 	private @Nullable AltModelBlockRenderer blocks;
 	private @Nullable OwnQuads quads;
-	private @Nullable Supplier<VertexConsumer> translucent;
-	private @Nullable VertexConsumer translucentSink;
+	private @Nullable Supplier<SectionBufferBuilder> translucent;
+	private @Nullable SectionBufferBuilder translucentSink;
+	private final PoseStack.Pose pose = new PoseStack().last();
 	private final float[] p = new float[12], uv = new float[8];
 	private final int[] abgr = new int[4], light = new int[4];
 
 	private OwnFrapi() {
 	}
 
-	static OwnApi.Mesher get(boolean ambientOcclusion, BlockColors blockColors, OwnQuads quads, Supplier<VertexConsumer> translucent) {
+	static OwnApi.Mesher get(boolean ambientOcclusion, BlockColors blockColors, OwnQuads quads, Supplier<SectionBufferBuilder> translucent) {
 		OwnFrapi f = LOCAL.get();
 		f.blocks = Renderer.get().altModelBlockRenderer(ambientOcclusion, true, blockColors);
 		f.quads = quads;
@@ -72,8 +76,82 @@ final class OwnFrapi implements OwnApi.Mesher {
 			this.quads.layers[layer == ChunkSectionLayer.SOLID ? 0 : 1].quad(p, abgr, uv, light);
 			return;
 		}
-		VertexConsumer sink = this.translucentSink;
+		SectionBufferBuilder sink = this.translucentSink;
 		if (sink == null) sink = this.translucentSink = this.translucent.get();
-		quad.buffer(OverlayTexture.NO_OVERLAY, sink);
+		if (sink == null) return;
+		// 26.4: FRAPI's QuadView.buffer writes into a VertexConsumer, but vanilla's translucent
+		// SectionBufferBuilder is not one. Collect FRAPI's four vertices (identity pose: positions are
+		// already section-relative), then re-emit through addQuad. addQuad writes
+		// ARGB.scaleRGB(instance colour, brightness(v)) with instance light coords, so choose the
+		// instance colour as vertex 0's colour and each brightness from that vertex's colour ratio
+		// (exact for the uniform-tint lit case FRAPI emits; per-vertex tints degrade to the ratio).
+		Collecting consumer = new Collecting();
+		quad.buffer(OverlayTexture.NO_OVERLAY, this.pose, consumer);
+		QuadInstance instance = new QuadInstance();
+		instance.setColor(consumer.colors[0]);
+		for (int v = 0; v < 4; v++) {
+			int b = 255;
+			if (v > 0) {
+				int g0 = consumer.colors[0] >> 8 & 0xFF, gv = consumer.colors[v] >> 8 & 0xFF;
+				b = g0 == 0 ? 0 : Math.clamp(gv * 255 / g0, 0, 255);
+			}
+			instance.setBrightness(v, (short) b);
+			instance.setLightCoords(v, consumer.lights[v]);
+		}
+		var baked = quad.toBakedQuad(null);
+		sink.addQuad(0, 0, 0, baked, instance);
+	}
+
+	/** Collects QuadView.buffer's vertices (position, colour, uv, light) for re-emission via addQuad. */
+	private static final class Collecting implements VertexConsumer {
+		final float[] pos = new float[12];
+		final int[] colors = new int[4];
+		final float[] uv = new float[8];
+		final int[] lights = new int[4];
+		private int v;
+
+		@Override
+		public void addVertex(float x, float y, float z, int color, float u, float v, int overlayCoords, int lightCoords, float nx, float ny, float nz) {
+			int k = this.v;
+			this.pos[k * 3] = x;
+			this.pos[k * 3 + 1] = y;
+			this.pos[k * 3 + 2] = z;
+			this.colors[k] = color;
+			this.uv[k * 2] = u;
+			this.uv[k * 2 + 1] = v;
+			this.lights[k] = lightCoords;
+			this.v = k + 1;
+		}
+
+		@Override
+		public VertexConsumer addVertex(float x, float y, float z) { throw unsupported(); }
+
+		@Override
+		public VertexConsumer setColor(int r, int g, int b, int a) { throw unsupported(); }
+
+		@Override
+		public VertexConsumer setColor(int color) { throw unsupported(); }
+
+		@Override
+		public VertexConsumer setUv(float u, float v) { throw unsupported(); }
+
+		@Override
+		public VertexConsumer setUv1(int u, int v) { throw unsupported(); }
+
+		@Override
+		public VertexConsumer setUv2(int u, int v) { throw unsupported(); }
+
+		@Override
+		public VertexConsumer setUv3(float u, float v) { throw unsupported(); }
+
+		@Override
+		public VertexConsumer setNormal(float x, float y, float z) { throw unsupported(); }
+
+		@Override
+		public VertexConsumer setLineWidth(float width) { throw unsupported(); }
+
+		private static UnsupportedOperationException unsupported() {
+			return new UnsupportedOperationException("FRAPI translucent collector: BLOCK-format addVertex only");
+		}
 	}
 }

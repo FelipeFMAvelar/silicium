@@ -14,8 +14,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * Native shading on our near terrain (OwnMaterials.ON), section compiles only: the G-buffer wants ambient occlusion apart from the
  * albedo (the lighting applies it to the ambient term, not to direct sun). Vanilla's lighter leaves each corner's occlusion as a
- * grey colour, which the tint then multiplies; here the grey is taken out before the tint (the corners start white, so they get
- * the tint exactly) and put back as the corners' alpha, which terrain vertices otherwise keep at 255. gbuffer.metal reads it so.
+ * per-vertex brightness (26.4), which the tint colour then multiplies; here the brightness is taken out before the tint (the
+ * corners start at full brightness, so they get the tint exactly) and put back afterwards. gbuffer.metal reads the alpha so.
  */
 @Mixin(ModelBlockRenderer.class)
 abstract class OwnIntAoMixin {
@@ -32,9 +32,8 @@ abstract class OwnIntAoMixin {
 		this.silicium$split = OwnMaterials.ON && OwnMaterials.compiling();
 		if (!this.silicium$split) return;
 		for (int v = 0; v < 4; v++) {
-			int c = this.quadInstance.getColor(v);
-			this.silicium$ao[v] = c >>> 8 & 0xFF;  // the grey's green channel (r = g = b)
-			this.quadInstance.setColor(v, -1);
+			this.silicium$ao[v] = this.quadInstance.getBrightness(v) & 0xFF;
+			this.quadInstance.setBrightness(v, (short) 255);
 		}
 	}
 
@@ -42,6 +41,6 @@ abstract class OwnIntAoMixin {
 		target = "Lnet/minecraft/client/renderer/block/BlockQuadOutput;put(FFFLnet/minecraft/client/resources/model/geometry/BakedQuad;Lcom/mojang/blaze3d/vertex/QuadInstance;)V"))
 	private void silicium$aoIn(CallbackInfo ci) {
 		if (!this.silicium$split) return;
-		for (int v = 0; v < 4; v++) this.quadInstance.setColor(v, this.quadInstance.getColor(v) & 0x00FFFFFF | this.silicium$ao[v] << 24);
+		for (int v = 0; v < 4; v++) this.quadInstance.setBrightness(v, (short) this.silicium$ao[v]);
 	}
 }

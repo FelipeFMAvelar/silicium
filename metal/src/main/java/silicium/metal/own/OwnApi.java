@@ -1,6 +1,6 @@
 package silicium.metal.own;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.SectionBufferBuilder;
 import java.util.function.Supplier;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.color.block.BlockColors;
@@ -35,7 +35,7 @@ public final class OwnApi {
 	 * The FRAPI tesselator for one section on this thread, or null without FRAPI (then vanilla's ModelBlockRenderer). Solid and
 	 * cutout quads go to quads, translucent ones to the consumer translucent supplies (asked once, on the first such quad).
 	 */
-	public static @Nullable Mesher mesher(boolean ambientOcclusion, BlockColors blockColors, OwnQuads quads, Supplier<VertexConsumer> translucent) {
+	public static @Nullable Mesher mesher(boolean ambientOcclusion, BlockColors blockColors, OwnQuads quads, Supplier<SectionBufferBuilder> translucent) {
 		return FRAPI ? OwnFrapi.get(ambientOcclusion, blockColors, quads, translucent) : null;
 	}
 }

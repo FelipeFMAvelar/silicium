@@ -687,22 +687,37 @@ public final class OwnQuads {
 	public final Layer[] layers = {new Layer(), new Layer()};
 	private final float[] p = new float[12], uv = new float[8];
 	private final int[] abgr = new int[4], light = new int[4];
-	/** Fluid quads arrive as 4 vertices each (FluidRenderer's builder.addVertex). */
-	public final VertexConsumer[] fluid = {new FluidSink(0), new FluidSink(1)};
-	private int fluidVertex;
-	/** OwnQrec: set by OwnBlockRenderer for the next put(): its corners were grey before the tint (a byte each), and the tint. */
+	/** Fluid quads arrive as BakedQuads (26.4 FluidRenderer.Output); solid/cutout go to layers 0/1, translucent is dropped here. */
+	public void putFluid(int layer, float x, float y, float z, BakedQuad quad, int color, int brightness, int lightCoords) {
+		if (layer < 0 || layer > 1) return;
+		int emission = quad.materialInfo() != null ? quad.materialInfo().lightEmission() : 0;
+		float[] p = this.p, uv = this.uv;
+		int[] abgr = this.abgr, light = this.light;
+		int packed = net.minecraft.util.ARGB.scaleRGB(color, brightness & 0xFF);
+		for (int v = 0; v < 4; v++) {
+			var pos = quad.position(v);
+			p[v * 3] = pos.x() + x;
+			p[v * 3 + 1] = pos.y() + y;
+			p[v * 3 + 2] = pos.z() + z;
+			long packedUv = quad.packedUV(v);
+			// 26.4 UVPair.pack: v in the high word, u in the low word (was u high, v low)
+			uv[v * 2] = Float.intBitsToFloat((int) packedUv);
+			uv[v * 2 + 1] = Float.intBitsToFloat((int) (packedUv >> 32));
+			abgr[v] = toABGR(packed);
+			light[v] = LightCoordsUtil.lightCoordsWithEmission(lightCoords, emission);
+		}
+		this.layers[layer].spriteOk = false;
+		this.layers[layer].quad(p, abgr, uv, light);
+	}
+	/** OwnQrec: set by OwnBlockRenderer for the next put(): its corners' brightnesses (a byte each), and the tint. */
 	private boolean hinted;
 	private int hintGreys, hintTint;
 
-	/** OwnQrec: the next put()'s pre-tint corner colours (ARGB, as QuadInstance) and tint (ARGB, -1 for none). */
-	void hint(int c0, int c1, int c2, int c3, int tint) {
-		this.hinted = grey(c0) && grey(c1) && grey(c2) && grey(c3);
-		this.hintGreys = c0 & 255 | (c1 & 255) << 8 | (c2 & 255) << 16 | (c3 & 255) << 24;
+	/** OwnQrec: the next put()'s pre-tint corner brightnesses (a byte each) and tint. */
+	void hint(int b0, int b1, int b2, int b3, int tint) {
+		this.hinted = true;
+		this.hintGreys = b0 & 255 | (b1 & 255) << 8 | (b2 & 255) << 16 | (b3 & 255) << 24;
 		this.hintTint = toABGR(tint);
-	}
-
-	private static boolean grey(int c) {
-		return c >>> 24 == 255 && (c & 255) == (c >> 8 & 255) && (c & 255) == (c >> 16 & 255);
 	}
 
 	public static OwnQuads get() {
@@ -719,7 +734,6 @@ public final class OwnQuads {
 	void reset() {
 		this.layers[0].reset();
 		this.layers[1].reset();
-		this.fluidVertex = 0;
 		this.groups = null;
 	}
 
@@ -731,7 +745,7 @@ public final class OwnQuads {
 		return this.groups;
 	}
 
-	/** A block model quad, as VertexConsumer.putBlockBakedQuad + BufferBuilder (BLOCK format) would write it. */
+	/** A block model quad, as VertexConsumer.putBakedQuad + SectionBufferBuilder (BLOCK format) would write it. */
 	public void put(int layer, float x, float y, float z, BakedQuad quad, QuadInstance instance) {
 		int emission = quad.materialInfo().lightEmission();
 		float[] p = this.p, uv = this.uv;
@@ -742,9 +756,11 @@ public final class OwnQuads {
 			p[v * 3 + 1] = pos.y() + y;
 			p[v * 3 + 2] = pos.z() + z;
 			long packedUv = quad.packedUV(v);
-			uv[v * 2] = Float.intBitsToFloat((int) (packedUv >> 32));
-			uv[v * 2 + 1] = Float.intBitsToFloat((int) packedUv);
-			abgr[v] = toABGR(instance.getColor(v));
+			// 26.4 UVPair.pack: v in the high word, u in the low word (was u high, v low)
+			uv[v * 2] = Float.intBitsToFloat((int) packedUv);
+			uv[v * 2 + 1] = Float.intBitsToFloat((int) (packedUv >> 32));
+			// 26.4 QuadInstance: one tint colour for the quad, per-vertex brightness as a grey multiplier (ARGB.scaleRGB)
+			abgr[v] = toABGR(net.minecraft.util.ARGB.scaleRGB(instance.getColor(), instance.getBrightness(v) & 0xFF));
 			light[v] = LightCoordsUtil.lightCoordsWithEmission(instance.getLightCoords(v), emission);
 		}
 		if (OwnMergeStat.ON) this.layers[layer].spriteOk = !quad.materialInfo().sprite().contents().isAnimated();
@@ -762,84 +778,4 @@ public final class OwnQuads {
 		return c & 0xFF00FF00 | (c & 0xFF0000) >> 16 | (c & 0xFF) << 16;
 	}
 
-	private void fluidVertex(int layer, float x, float y, float z, int color, float u, float v, int lightCoords) {
-		int k = this.fluidVertex;
-		this.p[k * 3] = x;
-		this.p[k * 3 + 1] = y;
-		this.p[k * 3 + 2] = z;
-		this.uv[k * 2] = u;
-		this.uv[k * 2 + 1] = v;
-		this.abgr[k] = toABGR(color);
-		this.light[k] = lightCoords;
-		if (k == 3) {
-			this.fluidVertex = 0;
-			this.layers[layer].spriteOk = false;  // (fluids: no sprite object; water and lava are animated anyway)
-			this.layers[layer].quad(this.p, this.abgr, this.uv, this.light);
-		} else {
-			this.fluidVertex = k + 1;
-		}
-	}
-
-	/** FluidRenderer's builder for an own layer: only the BLOCK-format addVertex it calls is supported. */
-	private final class FluidSink implements VertexConsumer {
-		private final int layer;
-
-		FluidSink(int layer) {
-			this.layer = layer;
-		}
-
-		@Override
-		public void addVertex(float x, float y, float z, int color, float u, float v, int overlayCoords, int lightCoords, float nx, float ny, float nz) {
-			OwnQuads.this.fluidVertex(this.layer, x, y, z, color, u, v, lightCoords);
-		}
-
-		private static UnsupportedOperationException unsupported() {
-			return new UnsupportedOperationException("own mesh fluid sink: BLOCK-format addVertex only");
-		}
-
-		@Override
-		public VertexConsumer addVertex(float x, float y, float z) {
-			throw unsupported();
-		}
-
-		@Override
-		public VertexConsumer setColor(int r, int g, int b, int a) {
-			throw unsupported();
-		}
-
-		@Override
-		public VertexConsumer setColor(int color) {
-			throw unsupported();
-		}
-
-		@Override
-		public VertexConsumer setUv(float u, float v) {
-			throw unsupported();
-		}
-
-		@Override
-		public VertexConsumer setUv1(int u, int v) {
-			throw unsupported();
-		}
-
-		@Override
-		public VertexConsumer setUv2(int u, int v) {
-			throw unsupported();
-		}
-
-		@Override
-		public VertexConsumer setUv3(float u, float v) {
-			throw unsupported();
-		}
-
-		@Override
-		public VertexConsumer setNormal(float x, float y, float z) {
-			throw unsupported();
-		}
-
-		@Override
-		public VertexConsumer setLineWidth(float width) {
-			throw unsupported();
-		}
-	}
 }

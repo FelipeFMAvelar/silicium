@@ -56,16 +56,17 @@ class MetalTexture extends BaseGpuTexture {
 
 	static final class View extends BaseGpuTextureView {
 		final long handle;
-		private final boolean ownsHandle;
 		private final MetalEncoder encoder;
 		private boolean closed;
 
 		View(MetalEncoder encoder, MetalTexture texture, int baseMip, int mips) {
 			super(texture, baseMip, mips);
 			this.encoder = encoder;
-			// A view of the whole texture is the texture itself; only sub-ranges need a real MTLTexture view.
-			this.ownsHandle = baseMip != 0 || mips != texture.getMipLevels();
-			this.handle = this.ownsHandle ? Native.textureView(texture.handle, baseMip, mips) : texture.handle;
+			// Always a real MTLTexture view, even for the whole texture: it retains its parent, which is what keeps
+			// the texture alive after vanilla closes the GpuTexture (OverlayTexture and UiLightmap both close theirs
+			// right after creating the view and keep only the view). The Vulkan/GL views have the same independent
+			// lifetime, so isClosed() reports this view's own state only, not the texture's.
+			this.handle = Native.textureView(texture.handle, baseMip, mips);
 		}
 
 		MetalTexture metalTexture() {
@@ -74,14 +75,14 @@ class MetalTexture extends BaseGpuTexture {
 
 		@Override
 		public boolean isClosed() {
-			return this.closed || this.texture().isClosed();
+			return this.closed;
 		}
 
 		@Override
 		public void close() {
 			if (!this.closed) {
 				this.closed = true;
-				if (this.ownsHandle) this.encoder.releaseLater(this.handle);
+				this.encoder.releaseLater(this.handle);
 			}
 		}
 	}

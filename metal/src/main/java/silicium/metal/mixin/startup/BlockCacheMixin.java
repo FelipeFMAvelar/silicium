@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  */
 @Mixin(Blocks.class)
 abstract class BlockCacheMixin {
-	@Redirect(method = "lambda$static$429", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;initCache()V"))
+	@Redirect(method = "lambda$static$435", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;initCache()V"))
 	private static void silicium$defer(BlockState state) {
 		if (Startup.parallelBlockCache()) Startup.deferInitCache(state);
 		else state.initCache();

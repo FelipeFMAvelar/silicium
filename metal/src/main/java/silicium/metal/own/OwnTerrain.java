@@ -600,16 +600,24 @@ public final class OwnTerrain {
 
 	// ---- any thread: the section compiler's results and the sections' lifecycle ----
 
-	/** A meshing worker's solid or cutout layer: into the arena, sorted into facing buckets. vertices: vanilla's BLOCK vertices. */
-	public void store(Object mesh, ChunkSectionLayer layer, ByteBuffer vertices) {
+	/** A meshing worker's solid or cutout layer: into the arena, sorted into facing buckets.
+	 * 26.4: vertices is not interleaved BLOCK vertices. It is the per-face stream (see faceQuads): one 32-byte
+	 * face per quad, then the deduplicated 128-byte baked quads its faces index into. */
+	public void store(Object mesh, ChunkSectionLayer layer, ByteBuffer vertices, int quads) {
 		long t0 = STATS ? System.nanoTime() : 0;
-		int bytes = vertices.remaining(), n = bytes / QUAD_BYTES;
 		long src = MemoryUtil.memAddress(vertices);
+		int faceSize = layer.vertexBufferFaceSize(), bakedSize = layer.vertexBufferBakedFaceSize();
+		checkFaceLayout(layer, faceSize, bakedSize);
+		checkFaceCount(vertices, quads, faceSize);
+		int n = quads;
+		// expand every face to its four 28-byte BLOCK vertices in a scratch quad buffer (112 bytes a quad),
+		// exactly as vanilla's vertex stage would fetch them; everything below then works on that as before.
+		long scratch = faceQuads(src, n, faceSize, bakedSize);
 		byte[] bucket = new byte[n];
 		float[] plane = new float[n];
 		int[] counts = new int[BUCKETS];
 		for (int q = 0; q < n; q++) {
-			long a = src + (long) q * QUAD_BYTES;
+			long a = scratch + (long) q * QUAD_BYTES;
 			int b = facing(a, plane, q);
 			bucket[q] = (byte) b;
 			counts[b]++;
@@ -623,11 +631,11 @@ public final class OwnTerrain {
 			long dst = this.arenaAddress + (long) start * ARENA_QUAD;
 			if (COMPACT) {
 				for (int i = 0; i < n; i++) {
-					long qs = src + (long) order[i] * QUAD_BYTES, qd = dst + (long) i * ARENA_QUAD;
+					long qs = scratch + (long) order[i] * QUAD_BYTES, qd = dst + (long) i * ARENA_QUAD;
 					for (int v = 0; v < 4; v++) compact(qs + (long) v * VERTEX_BYTES, qd + v * 16L);
 				}
 			} else {
-				for (int i = 0; i < n; i++) MemoryUtil.memCopy(src + (long) order[i] * QUAD_BYTES, dst + (long) i * QUAD_BYTES, QUAD_BYTES);
+				for (int i = 0; i < n; i++) MemoryUtil.memCopy(scratch + (long) order[i] * QUAD_BYTES, dst + (long) i * QUAD_BYTES, QUAD_BYTES);
 				if (Q_POS || Q_UV) {
 					// measurement (-Dsilicium.own.mesh.qpos / .quv): the 28-byte vertex with only its position, or only its uv, snapped to the
 					// compact vertex's grid (1/2048 block; unorm16), to tell which field the compact format's picture differences come from
@@ -659,7 +667,7 @@ public final class OwnTerrain {
 				int fixed = b == 6 ? 0 : (b & 1) == 0 ? (int) Math.floor(bound * 256) : (int) Math.ceil(bound * 256);
 				float minX = Float.POSITIVE_INFINITY, minY = minX, minZ = minX, maxX = Float.NEGATIVE_INFINITY, maxY = maxX, maxZ = maxX;
 				for (int i = first; i < first + c; i++) {
-					long qa = src + (long) order[i] * QUAD_BYTES;
+					long qa = scratch + (long) order[i] * QUAD_BYTES;
 					for (int v = 0; v < 4; v++) {
 						long va = qa + (long) v * VERTEX_BYTES;
 						float x = MemoryUtil.memGetFloat(va), y = MemoryUtil.memGetFloat(va + 4), z = MemoryUtil.memGetFloat(va + 8);
@@ -679,7 +687,8 @@ public final class OwnTerrain {
 				runs[r++] = box(maxX, false) | box(maxY, false) << 8 | box(maxZ, false) << 16;
 			}
 		}
-		int mat = OwnMaterials.ON ? this.storeMaterials(src, n, order, bucket) : -1;
+		int mat = OwnMaterials.ON ? this.storeMaterials(scratch, n, order, bucket) : -1;
+		MemoryUtil.nmemFree(scratch);
 		Layer stored = new Layer(start, n, runs, mat);
 		if (OwnQrec.ON && COMPACT && n > 0) {
 			// -Dsilicium.own.mesh.qrec: solid / cutout are records everywhere (one quad id space); this layer's 64-byte quads stay as its
@@ -906,21 +915,26 @@ public final class OwnTerrain {
 		}
 	}
 
-	/** A meshing worker's translucent layer: vertices in compile order, and the compile's sorted quad order. */
-	public void storeTranslucent(Object mesh, ByteBuffer vertices, ByteBuffer indices) {
-		int n = vertices.remaining() / QUAD_BYTES;
+	/** A meshing worker's translucent layer: the per-face stream expanded to BLOCK quads in compile order (see faceQuads),
+	 * and the compile's sorted quad order. */
+	public void storeTranslucent(Object mesh, ByteBuffer vertices, ByteBuffer indices, int quads) {
+		int faceSize = ChunkSectionLayer.TRANSLUCENT.vertexBufferFaceSize(), bakedSize = ChunkSectionLayer.TRANSLUCENT.vertexBufferBakedFaceSize();
+		checkFaceLayout(ChunkSectionLayer.TRANSLUCENT, faceSize, bakedSize);
+		checkFaceCount(vertices, quads, faceSize);
+		int n = quads;
 		if (TSTAT) {
 			TS_STORES.increment();
 			TS_STORE_QUADS.add(n);
 		}
 		long src = MemoryUtil.memAddress(vertices);
+		long scratch = faceQuads(src, n, faceSize, bakedSize);
 		int start = this.allocLocked(n);
 		try {
 			long dst = this.arenaAddress + (long) start * ARENA_QUAD;
 			if (COMPACT) {
-				for (int q = 0; q < n; q++) for (int v = 0; v < 4; v++) compact(src + (long) q * QUAD_BYTES + (long) v * VERTEX_BYTES, dst + (long) q * ARENA_QUAD + v * 16L);
+				for (int q = 0; q < n; q++) for (int v = 0; v < 4; v++) compact(scratch + (long) q * QUAD_BYTES + (long) v * VERTEX_BYTES, dst + (long) q * ARENA_QUAD + v * 16L);
 			} else {
-				MemoryUtil.memCopy(src, dst, (long) n * QUAD_BYTES);
+				MemoryUtil.memCopy(scratch, dst, (long) n * QUAD_BYTES);
 			}
 		} finally {
 			this.arenaLock.readLock().unlock();
@@ -936,7 +950,7 @@ public final class OwnTerrain {
 		if (TFRUSTUM || TFR_PROBE) {
 			float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
 			for (int v = 0, nv = n * 4; v < nv; v++) {
-				long a = src + (long) v * VERTEX_BYTES;
+				long a = scratch + (long) v * VERTEX_BYTES;
 				for (int c = 0; c < 3; c++) {
 					float x = MemoryUtil.memGetFloat(a + 4L * c);
 					if (x < box[c]) box[c] = x;
@@ -955,10 +969,70 @@ public final class OwnTerrain {
 			// (the quads' facing and plane from vanilla's floats, as the opaque buckets: the winding of both triangles decides)
 			byte[] face = new byte[n];
 			float[] plane = new float[n];
-			for (int q = 0; q < n; q++) face[q] = (byte) facing(src + (long) q * QUAD_BYTES, plane, q);
+			for (int q = 0; q < n; q++) face[q] = (byte) facing(scratch + (long) q * QUAD_BYTES, plane, q);
 			m.tPlane = plane;
 			m.tFace = face;
 		}
+		MemoryUtil.nmemFree(scratch);
+	}
+
+	/**
+	 * 26.4's per-face section stream expanded to interleaved 28-byte BLOCK vertices (112 bytes a quad), in a fresh
+	 * scratch allocation the caller frees. Faces come first (32 bytes each), then the deduplicated baked quads
+	 * (128 bytes each: four corners of position xyz + packed UV, 32 bytes a corner); a face's int at +20 is its
+	 * baked-quad index. Position is the baked corner plus the face's per-axis origin (bytes 0/8/16, packed as
+	 * round(v*15)+7 in a byte: SectionBufferBuilder.packPositionChannel).
+	 */
+	private static long faceQuads(long src, int n, int faceSize, int bakedSize) {
+		long scratch = MemoryUtil.nmemAlloc(Math.max(1L, (long) n * QUAD_BYTES));
+		long baked = src + (long) n * faceSize;
+		for (int q = 0; q < n; q++) {
+			long face = src + (long) q * faceSize;
+			int packed = MemoryUtil.memGetInt(face);
+			float ox = unpackChannel(packed), oy = unpackChannel(packed >>> 8), oz = unpackChannel(packed >>> 16);
+			long quad = scratch + (long) q * QUAD_BYTES;
+			long bq = baked + (long) MemoryUtil.memGetInt(face + 20) * bakedSize;
+			int colour = MemoryUtil.memGetInt(face + 5);
+			int brightness = MemoryUtil.memGetInt(face + 8);
+			long lights = MemoryUtil.memGetLong(face + 12);
+			for (int v = 0; v < 4; v++) {
+				long corner = bq + (long) v * (bakedSize / 4);
+				long dst = quad + (long) v * VERTEX_BYTES;
+				MemoryUtil.memPutFloat(dst, MemoryUtil.memGetFloat(corner) + ox);
+				MemoryUtil.memPutFloat(dst + 4, MemoryUtil.memGetFloat(corner + 4) + oy);
+				MemoryUtil.memPutFloat(dst + 8, MemoryUtil.memGetFloat(corner + 8) + oz);
+				MemoryUtil.memPutInt(dst + 12, shade(colour, brightness >>> (8 * v) & 255));
+				MemoryUtil.memPutLong(dst + 16, MemoryUtil.memGetLong(corner + 12));
+				int light = (int) (lights >>> (16 * v)) & 65535;
+				MemoryUtil.memPutShort(dst + 24, (short) (light & 255));
+				MemoryUtil.memPutShort(dst + 26, (short) (light >>> 8));
+			}
+		}
+		return scratch;
+	}
+
+	/** The face's RGB (bytes 5-7 of the record, vanilla's ARGB.toABGR) shaded by its per-corner brightness, opaque. */
+	private static int shade(int colour, int brightness) {
+		int r = (colour & 255) * brightness / 255;
+		int g = (colour >>> 8 & 255) * brightness / 255;
+		int b = (colour >>> 16 & 255) * brightness / 255;
+		return r | g << 8 | b << 16 | 0xFF000000;
+	}
+
+	private static float unpackChannel(int packed) {
+		return (((packed & 255) - 7) / 15f);
+	}
+
+	/** A draw's face count must fit its vertex buffer (which also holds the baked quads after the faces). */
+	private static void checkFaceCount(ByteBuffer vertices, int n, int faceSize) {
+		if (n < 0 || (long) n * faceSize > vertices.remaining()) throw new IllegalStateException("silicium-own: "
+			+ n + " faces do not fit " + vertices.remaining() + " vertex bytes at " + faceSize + " a face");
+	}
+
+	/** Fail loudly rather than smear if 26.4's per-face layout ever moves: the decode above is field-exact. */
+	private static void checkFaceLayout(ChunkSectionLayer layer, int faceSize, int bakedSize) {
+		if (faceSize != 32 || bakedSize != 128) throw new IllegalStateException("silicium-own: unexpected 26.4 face layout for " + layer
+			+ ": face " + faceSize + " bytes, baked " + bakedSize + " bytes (expected 32/128)");
 	}
 
 	/** A resort of a translucent layer (vanilla's ResortTransparencyTask): the new quad order replaces the old one. */
