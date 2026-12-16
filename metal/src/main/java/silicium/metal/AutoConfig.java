@@ -58,24 +58,6 @@ public final class AutoConfig {
 		return Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
 	}
 
-	/* ---- world generation / noise ---- */
-
-	public static boolean serverNativeNoise() {
-		return M5 || CORES >= 10;  // bit-exact by construction; verified in the A/B harness before default
-	}
-
-	public static boolean nativeNoiseStats() {
-		return false;  // counters are measurement-only; keep them off in production
-	}
-
-	public static boolean vectorNoise() {
-		return false;  // requires JVM flags that the launcher does not pass; NEON wins until measured otherwise
-	}
-
-	public static boolean xColumnNoise() {
-		return M5;  // only after the size histogram shows small-sy volumes matter
-	}
-
 	/* ---- chunk I/O / server tick ---- */
 
 	public static boolean poiEmptyCache() {
@@ -151,10 +133,6 @@ public final class AutoConfig {
 		// enabling it only produces PSO error spam, so keep it off until a fragment-free variant is implemented.
 		String override = System.getProperty("silicium.internal.gpuDriven");
 		return override != null && Boolean.parseBoolean(override);
-	}
-
-	public static boolean gpuLodNoise() {
-		return false;  // research item: enable only after strict-IEEE kernel passes whole-tile exactness
 	}
 
 	public static boolean precompiledShaders() {

@@ -29,9 +29,9 @@ def cpuTarget = (project.findProperty('silicium.cpu') ?: (
 def cpuFlags = (cpuTarget && cpuTarget != 'generic') ? ['-mcpu=' + cpuTarget] : []
 
 tasks.register('compileNative', Exec) {
-	def sources = ['mcmetal.m', 'mclod.m', 'lodseam.m', 'lodmesh.c', 'lodnoise.c', 'rec.m', 'mcown.m', 'mccap.m'].collect { file("src/main/native/$it") }
+	def sources = ['mcmetal.m', 'rec.m', 'mcown.m', 'mccap.m'].collect { file("src/main/native/$it") }
 	def output = nativeOut.get().file('libmcmetal.dylib').asFile
-	inputs.files sources, file('src/main/native/mcmetal.h'), file('src/main/native/lodmesh.h')
+	inputs.files sources, file('src/main/native/mcmetal.h')
 	inputs.property 'cpuTarget', cpuTarget
 	outputs.file output
 	doFirst { output.parentFile.mkdirs() }
@@ -58,8 +58,6 @@ def shaderAir = layout.buildDirectory.dir('tmp/shader-air')
 def shaderLib = layout.buildDirectory.dir('generated/shaders')
 def shaderSources = [
 	[name: 'terrain', file: file('src/main/resources/silicium/own/terrain.metal'), flags: ['-ffast-math']],
-	[name: 'columns', file: file('src/main/resources/silicium/lod/columns.metal'), flags: ['-fmetal-math-mode=safe']],
-	[name: 'seam', file: file('src/main/resources/silicium/lod/seam.metal'), flags: ['-fmetal-math-mode=safe']],
 	[name: 'rec', file: file('src/main/resources/silicium/rec/rec.metal'), flags: []],
 	[name: 'icb', file: file('src/main/resources/silicium/own/icb.metal'), flags: ['-fmetal-math-mode=safe']]
 ]
@@ -121,7 +119,4 @@ jar {
 
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 25
-	// the far terrain's Vector API noise control (LodNoiseVector, opt-in -Dsilicium.lod.nativeNoise=vector): loaded only when the game runs with
-	// --add-modules jdk.incubator.vector
-	if (it.name == 'compileJava') it.options.compilerArgs += ['--add-modules', 'jdk.incubator.vector']
 }

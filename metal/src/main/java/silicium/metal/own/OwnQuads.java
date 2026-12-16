@@ -693,12 +693,14 @@ public final class OwnQuads {
 		int emission = quad.materialInfo() != null ? quad.materialInfo().lightEmission() : 0;
 		float[] p = this.p, uv = this.uv;
 		int[] abgr = this.abgr, light = this.light;
-		int packed = net.minecraft.util.ARGB.scaleRGB(color, brightness & 0xFF);
+		// 26.4: the tint's alpha never shows (vanilla's terrain shader ends its colour as vec4(rgb * brightness, 1.0))
+		int packed = net.minecraft.util.ARGB.scaleRGB(net.minecraft.util.ARGB.opaque(color), brightness & 0xFF);
+		float ox = origin(x), oy = origin(y), oz = origin(z);
 		for (int v = 0; v < 4; v++) {
 			var pos = quad.position(v);
-			p[v * 3] = pos.x() + x;
-			p[v * 3 + 1] = pos.y() + y;
-			p[v * 3 + 2] = pos.z() + z;
+			p[v * 3] = pos.x() + ox;
+			p[v * 3 + 1] = pos.y() + oy;
+			p[v * 3 + 2] = pos.z() + oz;
 			long packedUv = quad.packedUV(v);
 			// 26.4 UVPair.pack: v in the high word, u in the low word (was u high, v low)
 			uv[v * 2] = Float.intBitsToFloat((int) packedUv);
@@ -708,6 +710,15 @@ public final class OwnQuads {
 		}
 		this.layers[layer].spriteOk = false;
 		this.layers[layer].quad(p, abgr, uv, light);
+	}
+
+	/**
+	 * 26.4: SectionBufferBuilder packs a face's block origin as round(v * 15) + 7 in a byte and terrain.vsh unpacks
+	 * (b - 7) / 15, so a face sits at its snapped origin (offset blocks such as grass and flowers included). The own
+	 * mesher stores exact positions; snapping the origin the same way keeps every vertex where vanilla's own vertices are.
+	 */
+	private static float origin(float v) {
+		return (((Math.round(v * 15f) + 7) & 0xFF) - 7) / 15f;
 	}
 	/** OwnQrec: set by OwnBlockRenderer for the next put(): its corners' brightnesses (a byte each), and the tint. */
 	private boolean hinted;
@@ -750,17 +761,20 @@ public final class OwnQuads {
 		int emission = quad.materialInfo().lightEmission();
 		float[] p = this.p, uv = this.uv;
 		int[] abgr = this.abgr, light = this.light;
+		// 26.4: the tint's alpha never shows (vanilla's terrain shader ends its colour as vec4(rgb * brightness, 1.0))
+		int tint = net.minecraft.util.ARGB.opaque(instance.getColor());
+		float ox = origin(x), oy = origin(y), oz = origin(z);
 		for (int v = 0; v < 4; v++) {
 			Vector3fc pos = quad.position(v);
-			p[v * 3] = pos.x() + x;
-			p[v * 3 + 1] = pos.y() + y;
-			p[v * 3 + 2] = pos.z() + z;
+			p[v * 3] = pos.x() + ox;
+			p[v * 3 + 1] = pos.y() + oy;
+			p[v * 3 + 2] = pos.z() + oz;
 			long packedUv = quad.packedUV(v);
 			// 26.4 UVPair.pack: v in the high word, u in the low word (was u high, v low)
 			uv[v * 2] = Float.intBitsToFloat((int) packedUv);
 			uv[v * 2 + 1] = Float.intBitsToFloat((int) (packedUv >> 32));
 			// 26.4 QuadInstance: one tint colour for the quad, per-vertex brightness as a grey multiplier (ARGB.scaleRGB)
-			abgr[v] = toABGR(net.minecraft.util.ARGB.scaleRGB(instance.getColor(), instance.getBrightness(v) & 0xFF));
+			abgr[v] = toABGR(net.minecraft.util.ARGB.scaleRGB(tint, instance.getBrightness(v) & 0xFF));
 			light[v] = LightCoordsUtil.lightCoordsWithEmission(instance.getLightCoords(v), emission);
 		}
 		if (OwnMergeStat.ON) this.layers[layer].spriteOk = !quad.materialInfo().sprite().contents().isAnimated();

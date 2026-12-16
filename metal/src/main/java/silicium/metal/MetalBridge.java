@@ -246,8 +246,8 @@ public final class MetalBridge {
 	}
 
 	/**
-	 * Far terrain (silicium.metal.lod, -Dsilicium.lod) drew into the open render pass with its own pipeline: put the pass's current
-	 * pipeline state back. False when no pass is open (nothing was drawn into one).
+	 * A draw outside the backend's passes (our own terrain, native shading) encoded into the open render pass with its own
+	 * pipeline: put the pass's current pipeline state back. False when no pass is open (nothing was drawn into one).
 	 */
 	public static boolean reapplyPipeline(Object encoder) {
 		return ((MetalEncoder) encoder).reapplyPipeline();
@@ -261,7 +261,7 @@ public final class MetalBridge {
 		return ((MetalEncoder) encoder).restorePass();
 	}
 
-	/** Whether a render pass is open on encoder (far terrain draws only into one). */
+	/** Whether a render pass is open on encoder (own draws only into one). */
 	public static boolean inRenderPass(Object encoder) {
 		return ((MetalEncoder) encoder).inRenderPass();
 	}

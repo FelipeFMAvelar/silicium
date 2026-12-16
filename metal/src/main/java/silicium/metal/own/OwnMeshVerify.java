@@ -67,7 +67,7 @@ public final class OwnMeshVerify {
 			ChunkSectionLayer layer = l == 0 ? ChunkSectionLayer.SOLID : ChunkSectionLayer.CUTOUT;
 			MeshData mesh = vanilla.renderedLayers.get(layer);
 			OwnQuads.Layer ours = quads.layers[l];
-			int n = mesh == null ? 0 : mesh.vertexBuffer().remaining() / OwnTerrain.QUAD_BYTES;
+			int n = mesh == null ? 0 : mesh.drawState().vertexCount() / 4;
 			if (n == 0 && ours.total() == 0) continue;
 			LAYERS.incrementAndGet();
 			QUADS.addAndGet(n);
@@ -103,9 +103,11 @@ public final class OwnMeshVerify {
 				}
 			}
 			long ownHash = hash(seed, ownAddr, (long) ours.total() * OwnQuads.QUAD, ownRuns);
-			// vanilla through store()'s transform
+			// vanilla through store()'s transform (26.4: the face stream expanded to BLOCK vertices first)
 			long refAddr = scratch(0, (long) n * OwnQuads.QUAD);
-			int[] refRuns = n == 0 ? new int[0] : reference(mesh.vertexBuffer(), n, refAddr);
+			long expanded = n == 0 ? 0 : OwnTerrain.faceQuads(MemoryUtil.memAddress(mesh.vertexBuffer()), n,
+				layer.vertexBufferFaceSize(), layer.vertexBufferBakedFaceSize());
+			int[] refRuns = n == 0 ? new int[0] : reference(expanded, n, refAddr);
 			long refHash = hash(seed, refAddr, (long) n * OwnQuads.QUAD, refRuns);
 			DIGEST_VANILLA.addAndGet(refHash);
 			DIGEST_OWN.addAndGet(ownHash);
@@ -115,10 +117,9 @@ public final class OwnMeshVerify {
 			if (OwnQuads.SUBBOX && n > 0 && n == ours.total() && runsOk) {
 				// sub-boxes: recomputed from vanilla's floats in the reference's arena order, and every quad inside A or B
 				int[] ord = REF_ORDER.get();
-				long vsrc = MemoryUtil.memAddress(mesh.vertexBuffer());
 				int[] rlo = new int[n], rhi = new int[n];
 				for (int i = 0; i < n; i++) {
-					long qa = vsrc + (long) ord[i] * OwnTerrain.QUAD_BYTES;
+					long qa = expanded + (long) ord[i] * OwnTerrain.QUAD_BYTES;
 					float minX = Float.POSITIVE_INFINITY, minY = minX, minZ = minX, maxX = Float.NEGATIVE_INFINITY, maxY = maxX, maxZ = maxX;
 					for (int v = 0; v < 4; v++) {
 						long va = qa + (long) v * OwnTerrain.VERTEX_BYTES;
@@ -164,7 +165,7 @@ public final class OwnMeshVerify {
 			}
 			if (OwnMaterials.ON && n > 0 && n == ours.total()) {
 				long refMat = scratch(2, n), ownMat = scratch(3, n);
-				reference(mesh.vertexBuffer(), n, refAddr, refMat);
+				reference(expanded, n, refAddr, refMat);
 				ours.writeMaterials(ownMat, OwnMaterials.grid());
 				MATS.addAndGet(n);
 				for (int i = 0; i < n; i++) {
@@ -174,6 +175,7 @@ public final class OwnMeshVerify {
 					}
 				}
 			}
+			if (expanded != 0) MemoryUtil.nmemFree(expanded);
 			if (!countOk || !bytesOk || !runsOk) {
 				long bad = BAD.incrementAndGet();
 				if (!countOk) BAD_COUNT.incrementAndGet();
@@ -213,16 +215,15 @@ public final class OwnMeshVerify {
 	}
 
 	/** OwnTerrain.store's transform of n BLOCK quads at src into dst (64 bytes a quad); returns the draw units. */
-	static int[] reference(ByteBuffer vertices, int n, long dst) {
-		return reference(vertices, n, dst, 0);
+	static int[] reference(long src, int n, long dst) {
+		return reference(src, n, dst, 0);
 	}
 
 	/** As above; with matDst != 0 also storeMaterials' byte per quad (native shading) in the same order. */
 	/** The last reference()'s final quad order (arena position -> vanilla quad index), for the sub-box check. */
 	private static final ThreadLocal<int[]> REF_ORDER = new ThreadLocal<>();
 
-	static int[] reference(ByteBuffer vertices, int n, long dst, long matDst) {
-		long src = MemoryUtil.memAddress(vertices);
+	static int[] reference(long src, int n, long dst, long matDst) {
 		byte[] bucket = new byte[n];
 		float[] plane = new float[n];
 		int[] counts = new int[OwnQuads.BUCKETS];

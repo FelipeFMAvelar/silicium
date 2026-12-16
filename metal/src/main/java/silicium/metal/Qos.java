@@ -87,9 +87,8 @@ public final class Qos {
 	}
 
 	/**
-	 * True if this thread has already been assigned a class by {@link #self}. The built-in defaults decide which roles
-	 * exist; once one has claimed a thread, the other QoS experiment (LodGenQos) must not
-	 * overwrite it on that same thread.
+	 * True if this thread has already been assigned a class by {@link #self}: a second claim on that same thread must not
+	 * overwrite it.
 	 */
 	public static boolean claimed() {
 		return CLAIMED.get();

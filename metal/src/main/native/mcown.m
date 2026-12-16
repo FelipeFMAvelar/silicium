@@ -1,5 +1,5 @@
 // Our own near terrain (silicium.metal.own, -Dsilicium.own=true): its library, the per-frame cull (a compute pass in the pre command
-// buffer, as the far terrain's) and the two instanced indirect draws (solid, cutout) into the level's open render encoder.
+// buffer) and the two instanced indirect draws (solid, cutout) into the level's open render encoder.
 // Only called with -Dsilicium.own; the backend's own paths never reach it.
 #import "mcmetal.h"
 #include <string.h>

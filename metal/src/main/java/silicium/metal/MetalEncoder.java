@@ -552,7 +552,7 @@ final class MetalEncoder implements CommandEncoderBackend {
 		return this.currentPass != null;
 	}
 
-	/** Far terrain (silicium.metal.lod): the open pass's pipeline state again after its own draw; false when no pass is open. */
+	/** The open pass's pipeline state again after an outside draw (our own terrain); false when no pass is open. */
 	boolean reapplyPipeline() {
 		if (this.currentPass == null) return false;
 		this.currentPass.reapplyPipeline();

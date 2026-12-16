@@ -1,4 +1,4 @@
-// Shared native backend types and helpers (mcmetal.m, mcown.m, mclod.m, mccap.m, rec.m).
+// Shared native backend types and helpers (mcmetal.m, mcown.m, mccap.m, rec.m).
 #import <Metal/Metal.h>
 
 #ifdef __OBJC__

@@ -253,10 +253,6 @@ public final class OwnTerrain {
 	private final int[][] dirty = new int[FRAMES][];
 	private final int[] dirtyCount = new int[FRAMES];
 	private OwnMesh[] slotMesh;
-	/** Per slot: 1 once a compile result (even an empty one) is in the slot, 0 after a reset (OwnSeam's hand-off). */
-	private byte[] compiled = new byte[0];
-	/** Bumped whenever a slot's compiled state changes (OwnSeam recomputes its chunk mask only then). */
-	private int seamSerial;
 	private int maxSlot = -1;
 	private long lists, args, tested, fat;
 	/** Visibility bit per record: last frame's (read by phase A) and this frame's (written by phase B); swapped each frame. */
@@ -983,7 +979,7 @@ public final class OwnTerrain {
 	 * baked-quad index. Position is the baked corner plus the face's per-axis origin (bytes 0/8/16, packed as
 	 * round(v*15)+7 in a byte: SectionBufferBuilder.packPositionChannel).
 	 */
-	private static long faceQuads(long src, int n, int faceSize, int bakedSize) {
+	static long faceQuads(long src, int n, int faceSize, int bakedSize) {
 		long scratch = MemoryUtil.nmemAlloc(Math.max(1L, (long) n * QUAD_BYTES));
 		long baked = src + (long) n * faceSize;
 		for (int q = 0; q < n; q++) {
@@ -1225,8 +1221,6 @@ public final class OwnTerrain {
 				case Clear c -> {
 					if (silicium.metal.FrameLog.ON) silicium.metal.FrameLog.event(silicium.metal.FrameLog.CLEAR);
 					this.setSlot(c.slot, null, 0, 0, 0, 0);
-					this.compiled[c.slot] = 0;
-					this.seamSerial++;
 				}
 				case Release r -> {
 					if (silicium.metal.FrameLog.ON) silicium.metal.FrameLog.event(silicium.metal.FrameLog.RELEASE);
@@ -1362,32 +1356,6 @@ public final class OwnTerrain {
 			}
 		}
 		this.setSlot(p.slot, m, p.x, p.y, p.z, (int) (p.uploadedMs - this.baseMs));
-		this.compiled[p.slot] = 1;
-		this.seamSerial++;
-	}
-
-	/** Render thread (after this frame's drawOpaque): whether slot holds a compile result of the section at block origin x, y, z. */
-	public boolean compiledAt(int slot, int x, int y, int z) {
-		if (slot < 0 || slot >= this.slotCap || this.compiled[slot] == 0) return false;
-		long a = this.master + (long) slot * SECTION_BYTES;
-		return MemoryUtil.memGetInt(a) == x && MemoryUtil.memGetInt(a + 4) == y && MemoryUtil.memGetInt(a + 8) == z;
-	}
-
-	public int seamSerial() {
-		return this.seamSerial;
-	}
-
-	/** OwnSeam: this frame's number (bumped by drawOpaque) and the slots whose state changed in it (until the next drawOpaque). */
-	public long frameNumber() {
-		return this.frame;
-	}
-
-	public int changedCount() {
-		return this.dirtyCount[(int) (this.frame % FRAMES)];
-	}
-
-	public int[] changed() {
-		return this.dirty[(int) (this.frame % FRAMES)];
 	}
 
 	private void buildRecords(OwnMesh m, int slot) {
@@ -1639,7 +1607,6 @@ public final class OwnTerrain {
 			this.maskAddresses[i] = OwnNative.contents(this.masks[i]);
 		}
 		this.slotMesh = Arrays.copyOf(this.slotMesh, cap);
-		this.compiled = Arrays.copyOf(this.compiled, cap);
 		this.slotCap = cap;
 		OwnGrowth.end("slots", growthStart, (long) oldCap * SECTION_BYTES, (long) cap * SECTION_BYTES, (long) cap * SECTION_BYTES * (FRAMES + 1));
 	}

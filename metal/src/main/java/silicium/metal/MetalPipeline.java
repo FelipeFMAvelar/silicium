@@ -48,8 +48,7 @@ public final class MetalPipeline implements BackendRenderPipeline {
 	/* ---- silicium architecture hooks (items 1 and 3): all fail closed ---- */
 	private static final String METALLIB_SALT = "silicium-metallib-v1|";
 	private static final String[] PRECOMPILED_SOURCES = {
-		"/silicium/own/terrain.metal", "/silicium/lod/columns.metal", "/silicium/lod/seam.metal", "/silicium/rec/rec.metal",
-		"/silicium/own/icb.metal"};
+		"/silicium/own/terrain.metal", "/silicium/rec/rec.metal", "/silicium/own/icb.metal"};
 	private static final Linker SILICIUM_LINKER = Linker.nativeLinker();
 	private static volatile boolean siliciumHooksDone;
 

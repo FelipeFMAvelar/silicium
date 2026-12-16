@@ -98,9 +98,9 @@ final class MetalRenderPass implements RenderPassBackend {
 	}
 
 	/**
-	 * Far terrain (silicium.metal.lod, -Dsilicium.lod) encoded its own draw into this pass and left its pipeline state behind: set the
-	 * current pipeline's state again (the game's next draw may come without a setPipeline). Its own resources sit in slots no
-	 * pipeline here binds, so the uniforms stay as they are.
+	 * An outside draw (our own terrain) encoded into this pass and left its pipeline state behind: set the current pipeline's
+	 * state again (the game's next draw may come without a setPipeline). Its own resources sit in slots no pipeline here binds,
+	 * so the uniforms stay as they are.
 	 */
 	void reapplyPipeline() {
 		MetalPipeline p = this.pipeline;

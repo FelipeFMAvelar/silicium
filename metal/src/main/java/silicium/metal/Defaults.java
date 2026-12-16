@@ -17,7 +17,7 @@ import java.nio.file.Path;
 public final class Defaults {
 	private static boolean applied;
 
-	/** The effective feature set: all measured, exact-vs-vanilla wins; experimental far terrain stays opt-in. */
+	/** The effective feature set: all measured, exact-vs-vanilla wins. */
 	private static final String[] FLAGS = {
 		"silicium.alloc.lightMap=true",
 		"silicium.chunk.chunkGet=true",
@@ -30,14 +30,6 @@ public final class Defaults {
 		"silicium.cpu.texelCache=true",
 		"silicium.edgeCap=true",
 		"silicium.gamemode=true",
-		"silicium.lod.fade=instant",
-		"silicium.lod.meshShader=true",
-		"silicium.lod.nativeNoise=neon",
-		"silicium.lod.prio=screen",
-		"silicium.lod.publish=gpu",
-		"silicium.lod.render=mesh",
-		"silicium.lod.tg=128",
-		"silicium.lod.yield=missing:0",
 		"silicium.metal.lazyClears=true",
 		"silicium.metal.paceAdapt=true",
 		"silicium.metal.presentQueue=acquire",
@@ -78,7 +70,6 @@ public final class Defaults {
 		"silicium.own.int.lifeFix=true",
 		"silicium.own.int.lists=true",
 		"silicium.own.int.preEarly=true",
-		"silicium.own.int.seam=true",
 		"silicium.own.int.visible=true",
 		"silicium.own.mesh=true",
 		"silicium.own.mesh.ao=true",

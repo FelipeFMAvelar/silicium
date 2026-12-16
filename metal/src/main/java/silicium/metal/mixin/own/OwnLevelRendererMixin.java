@@ -5,7 +5,6 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import silicium.metal.own.OwnSeam;
 import silicium.metal.own.OwnTerrain;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.ViewArea;
@@ -49,7 +48,7 @@ abstract class OwnLevelRendererMixin {
 		ImprovedFogTextures fogTextures, boolean wireframe, boolean improvedTransparency) {
 		OwnTerrain own = OwnTerrain.get();
 		if (own != null && group == ChunkSectionLayerGroup.OPAQUE && !wireframe && this.viewArea != null
-			&& own.drawOpaque(this.levelRenderState.cameraRenderState, this.viewArea.getViewDistance(), OwnSeam.fadeMs(Util.toMillis(this.optionsRenderState.chunkSectionFadeInTime)),
+			&& own.drawOpaque(this.levelRenderState.cameraRenderState, this.viewArea.getViewDistance(), Util.toMillis(this.optionsRenderState.chunkSectionFadeInTime),
 				sampler, atlas, ((LevelRenderer) (Object) this).visibleSections())) {
 			return;
 		}
@@ -62,7 +61,7 @@ abstract class OwnLevelRendererMixin {
 		ImprovedFogTextures fogTextures, boolean wireframe, boolean improvedTransparency) {
 		OwnTerrain own = OwnTerrain.get();
 		if (own != null && OwnTerrain.TRANSLUCENT && group == ChunkSectionLayerGroup.TRANSLUCENT && !wireframe
-			&& own.drawTranslucent(this.levelRenderState.cameraRenderState, OwnSeam.fadeMs(Util.toMillis(this.optionsRenderState.chunkSectionFadeInTime)), sampler, atlas,
+			&& own.drawTranslucent(this.levelRenderState.cameraRenderState, Util.toMillis(this.optionsRenderState.chunkSectionFadeInTime), sampler, atlas,
 				((LevelRenderer) (Object) this).visibleSections())) {
 			return;
 		}
